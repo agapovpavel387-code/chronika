@@ -6,6 +6,7 @@
 Заодно складывает уже снятые кадры в project/media/ — переносимая сборка
 (HTML + папка media рядом) открывается двойным щелчком и показывает кадры.
 """
+import json
 import shutil
 from pathlib import Path
 
@@ -16,10 +17,28 @@ MEDIA_DST = ROOT / "media"
 IMAGE_EXT = {".jpeg", ".jpg", ".png", ".webp"}
 
 css = (SRC / "app.css").read_text(encoding="utf-8")
+
+# Контент-паки — данные сеттинга. Ядро (js/*.js) не содержит канона:
+# pack оказывается в начале скрипта, DATA собирает из него фасад.
+packs = {}
+for path in sorted((SRC / "packs").glob("*.json")):
+    pack = json.loads(path.read_text(encoding="utf-8"))
+    if pack.get("schema") != 1:
+        raise SystemExit(f"Пак {path.name}: неизвестная схема {pack.get('schema')!r}")
+    pack_id = pack.get("id")
+    if not isinstance(pack_id, str) or not pack_id:
+        raise SystemExit(f"Пак {path.name}: нет id")
+    if pack_id in packs:
+        raise SystemExit(f"Пак {path.name}: id {pack_id!r} повторяется")
+    packs[pack_id] = pack
+if not packs:
+    raise SystemExit("Не найдены контент-паки src/packs/*.json")
+pack_js = "const PACKS = " + json.dumps(packs, ensure_ascii=False, separators=(",", ":")) + ";\n"
+
 js_files = sorted((SRC / "js").glob("*.js"))
 if not js_files:
     raise SystemExit("Не найдены файлы src/js/*.js")
-js = "\n\n".join(
+js = pack_js + "\n\n" + "\n\n".join(
     f"/* ---- {p.name} ---- */\n" + p.read_text(encoding="utf-8") for p in js_files
 )
 
@@ -48,7 +67,7 @@ if MEDIA_SRC.exists():
             except OSError as exc:
                 print(f"Кадр {src.name} не скопирован: {exc}")
 
-print(f"Готово: {out.name} ({len(html)/1024:.1f} КБ), файлов JS: {len(js_files)}")
+print(f"Готово: {out.name} ({len(html)/1024:.1f} КБ), файлов JS: {len(js_files)}, паков: {len(packs)}")
 if MEDIA_SRC.exists():
     print(f"Кадры рядом с HTML: media/ — {copied} шт.")
 else:
