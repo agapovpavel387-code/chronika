@@ -1,0 +1,14 @@
+# Secrets and local data: never committed, never published.
+pollinations.key
+sk.txt
+*.key
+*.pem
+.env*
+
+# Local state, memory, logs, archives
+state.json
+memory/
+*.log
+*.7z
+*.zip
+dist/
