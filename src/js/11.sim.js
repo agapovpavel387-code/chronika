@@ -398,6 +398,16 @@ const SIM = (() => {
     return sim.timeScale;
   }
 
+  // Ускорение применяется только к драйверу реального времени, не к
+  // длительности действий игрока. 1 реальная секунда = 1 игровая минута
+  // при timeScale=1. Игровой UI пока пошаговый; драйвер — отдельная задача.
+  function wallAdvance(s, wallMs, hooks) {
+    const sim = ensure(s);
+    const scale = sim.timeScale == null ? 1 : sim.timeScale;
+    const minutes = Math.floor(Math.max(0, Number(wallMs) || 0) / 1000 * scale);
+    return advance(s, minutes, hooks);
+  }
+
   return {
     VERSION: VERSION,
     DAY: DAY,
@@ -420,6 +430,7 @@ const SIM = (() => {
     isPaused: isPaused,
     bindVisibility: bindVisibility,
     setTimeScale: setTimeScale,
+    wallAdvance: wallAdvance,
     touchPerson: touchPerson,
     touchPlace: touchPlace,
     lodTick: lodTick,
