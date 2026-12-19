@@ -42,6 +42,9 @@ const ENG = (() => {
       'engine.talk.third': 'He loses patience: throws a short word to his neighbour and nods at you.',
       'engine.talk.next': 'A second worker comes closer and stands beside him.',
       'engine.talk.gone': 'He does not answer any more: he takes up a bale and steps aside.',
+      'engine.talk.gone.place': 'The second worker steps aside after him: now he is by the {place}.',
+      'engine.person.second.name': 'A second worker',
+      'engine.person.second.role': 'a second worker',
       'engine.talk.fail': 'He does not understand and repeats one word in irritation.',
       'engine.talk.foreign': '{name} speaks in a tongue of their own. {line}',
       'engine.talk.read': 'He looks at your trainers, then at your face. The word he keeps repeating sounds like a question about your master.',
@@ -195,6 +198,9 @@ const ENG = (() => {
       'engine.talk.third': 'Он теряет терпение: бросает короткое слово соседу и кивает на вас.',
       'engine.talk.next': 'Второй работник подходит ближе и встаёт рядом с ним.',
       'engine.talk.gone': 'Он больше не отвечает: берётся за тюк и отходит в сторону.',
+      'engine.talk.gone.place': 'Второй работник тоже отходит в сторону: теперь он у места «{place}».',
+      'engine.person.second.name': 'Второй работник',
+      'engine.person.second.role': 'второй работник',
       'engine.talk.fail': 'Он не понимает и раздражённо повторяет одно слово.',
       'engine.talk.foreign': '{name} говорит по-своему. {line}',
       'engine.talk.read': 'Он смотрит на ваши кроссовки, потом на лицо. Слово, которое он повторяет, звучит как вопрос о хозяине.',
@@ -373,12 +379,12 @@ const ENG = (() => {
   const INTENTS = [
     { id: 'look', re: /(осмотр|осматр|огляд|оглян|смотр|слуша|нюха|что вокруг|вокруг|разгляд)|\b(look|looking|examine|examines|examining|observ|watch|watching|listen|listening|smell|sniff|survey|inspect|scan|glance|see|inventory|status|belongings|pockets)\b/ },
     { id: 'govern', re: /(налог|войск|воин|набра|поход|назнач|казн|провинц|бунт|легион|гарнизон|власт|правит|под руку)|\b(tax|taxes|army|troops|soldier|soldiers|recruit|recruits|campaign|appoint|appoints|treasury|province|provinces|revolt|riot|legion|garrison|rule|realm|govern)\b/ },
-    { id: 'react', re: /(\?|!|где я|что это|кто это|кто вы|помоги|стой|подожд|господи|боже|ч[её]рт|бл[яа])|\b(where am i|what is this|who is this|who are you|help|stop|wait|hello|hey|damn|god)\b/ },
+    { id: 'react', re: /(где я|что это|кто это|кто вы|помоги|стой|подожд|господи|боже|ч[её]рт|бл[яа]|эй)|\b(where am i|what is this|who is this|who are you|help|stop|wait|hello|hey|damn|god)\b/ },
     { id: 'flee', re: /(бегу|бежать|беги|убега|уйти от|удирай|спасаться)|\b(flee|run|running|run away|escape|get away|retreat)\b/ },
     { id: 'fight', re: /(удар|бью|бей|драт|напад|толка|оттолкн|вырыв|рвусь)|\b(hit|strike|punch|attack|fight|push|shove|grapple|wrestle|kick)\b/ },
     { id: 'hide', re: /(пряч|скрыт|пригну|тихо|незаметн)|\b(hide|hiding|conceal|crouch|unseen|sneak)\b/ },
     { id: 'move', re: /(иду|идти|пойти|пойду|направ|шага|вернусь|возвращ|к реке|на рынок|на пристань|к воротам|в таверну)|\b(go|goes|going|went|walk|walks|walking|step back|step to|head to|head for|move to|move towards|return|returning|come back|enter|leave|towards|toward|arrive)\b/ },
-    { id: 'talk', re: /(говор|скаж|сказать|спрос|ответ|крикн|покаж|объясн|зов|позв|прошу|молчу)|\b(talk|speak|say|said|tell|ask|asked|answer|shout|yell|call|show|explain|invite|greet|whisper|mutter|reply)\b/ },
+    { id: 'talk', re: /(говор|скаж|сказать|спрос|спрашива|ответ|крич|крикн|покаж|объясн|зов|позв|прошу|молчу)|\b(talk|speak|say|said|tell|ask|asked|answer|shout|yell|call|show|explain|invite|greet|whisper|mutter|reply)\b/ },
     { id: 'take', re: /(беру|взять|подня|подбер|поднимаю|хватаю)|\b(take|grab|pick up|picks up|lift|collect)\b/ },
     { id: 'offer', re: /(даю|отда|протяг|предлаг|показываю|дарю)|\b(give|hand over|offer|present|gift)\b/ },
     { id: 'work', re: /(работ|помог|таска|груз|носить|нанят|подработ|зарабат)|\b(work|working|help|haul|carry|hire|earn|labor|labour|toil|shift)\b/ },
@@ -387,8 +393,13 @@ const ENG = (() => {
     { id: 'eat', re: /(поесть|поем|съест|(^|[\s,.;:!?])ем([\s,.;:!?]|$)|пью|пить|голод|корм|закаж|похлеб|напит|жажд)|\b(eat|eating|drink|drinking|food|hungry|thirst|thirsty|feed|order|soup|stew|ale|beer|bread)\b/ },
     { id: 'rest', re: /(спать|сплю|отдохн|ночлег|переноч|сесть|прислон)|\b(sleep|sleeping|rest|resting|bed|lodging|nap|lie down|sit down|sit|lean)\b/ },
     { id: 'craft', re: /(сдела|смастер|изготов|стро|постро|печь|варить|чинить|починить|ремонт)|\b(make|making|craft|build|bake|cook|repair|fix|forge|brew|sew)\b/ },
-    { id: 'manage', re: /(нанять|нанима|мастерск|дело|прибыл|выручк|цен[ауы]|закуп|постав|склад|работник|пекарн|откры|производ|выпек|товар)|\b(hire|workshop|business|profit|revenue|price|stock|warehouse|worker|workers|bakery|open|production|produce|goods|supply)\b/ }
+    { id: 'manage', re: /(нанять|нанима|мастерск|дело|прибыл|выручк|цен[ауы]|закуп|постав|склад|работник|пекарн|откры|производ|выпек|товар)|\b(hire|fire|dismiss|workshop|business|profit|revenue|price|stock|warehouse|worker|workers|bakery|open|production|produce|goods|supply|summary)\b/ }
   ];
+
+  // Предприятие: управленческие слова должны попадать в manage раньше, чем в
+  // work/buy, иначе «нанять работника» уходит в подработку, а «закупить 4» — в лавку.
+  // «Работать в мастерской» и «work a shift» сюда не попадают, «купить хлеб» — тоже.
+  const MANAGE_RE = /(нанять|нанима|уволить|работник|закуп|закупить|сырь|склад|постав|выпек|производ|цен[ауы]|прибыл|выручк|итог|сводк)|\b(hire|fire|dismiss|worker|workers|stock|raw|supply|warehouse|produce|production|price|profit|revenue|summary)\b/;
 
   function detect(text) {
     // Команда-чип «дорога …» / «road» — это управление землями, а не ходьба.
@@ -397,6 +408,9 @@ const ENG = (() => {
     // Строительство дороги/моста — государство, даже если глагол звучит как ремесло.
     if (/(^|\b)(build|repair|pave|construct)(\b[^.!?]{0,24})\b(road|bridge)\b/.test(text) ||
       /(постро|ремонт|чинить|мостить)[^.!?]{0,24}(дорог|мост)/.test(text)) return 'govern';
+    // У государства/героя есть предприятие: это управление, а не работа или покупка.
+    const stt = S();
+    if (stt && stt.business && MANAGE_RE.test(text)) return 'manage';
     // «Испечь хлеб» — ремесло, хотя в фразе есть слово «хлеб».
     if (/\b(bake|brew|forge|sew|smith|make)\b[^.!?]{0,24}\b(bread|cloth|firewood|fuel|ale|rope)\b/.test(text) ||
       /(испеч|выпек|свари|смастер|почин|сшей|сплести|сдела)[^.!?]{0,24}(хлеб|сукн|дров|топлив|пив|верёв|верев)/.test(text)) return 'craft';
@@ -720,6 +734,50 @@ const ENG = (() => {
     if (here.length) res.facts.push({ t: 'note', text: t('engine.think.npc', { name: safeName(here[0]) }) });
   }
 
+  const SECOND_WORKER_ID = 'worker-second';
+
+  // Факт «второй работник подходит ближе» должен подтверждаться состоянием,
+  // а не только текстом. Канон DATA (01.data.js) не трогаем: заводим
+  // runtime-человека в S().people с теми же полями, что у обычных людей.
+  function ensureSecondWorker() {
+    const st = S();
+    let w = st.people[SECOND_WORKER_ID];
+    if (!w) {
+      w = st.people[SECOND_WORKER_ID] = {
+        id: SECOND_WORKER_ID,
+        name: t('engine.person.second.name'),
+        role: t('engine.person.second.role'),
+        attitude: 0,
+        knows: [],
+        wants: [],
+        place: st.place,
+        met: true,
+        knownName: true,
+        memory: [],
+        talkCount: 0,
+        lastTalk: '',
+        runtime: true
+      };
+    } else {
+      // Уже заведён — не дублируем, а «подходит» к текущему месту героя.
+      w.place = st.place;
+    }
+    return w;
+  }
+
+  // «Отходит в сторону»: соседнее место, а не только текст. Возвращает id
+  // места, куда он ушёл, или null, если он не здесь / идти некуда.
+  function secondWorkerStepAside() {
+    const st = S();
+    const w = st.people[SECOND_WORKER_ID];
+    if (!w || w.place !== st.place) return null;
+    const links = (DATA.places[st.place] && DATA.places[st.place].links) || [];
+    const next = links.find(id => id !== st.place && DATA.places[id]);
+    if (!next) return null;
+    w.place = next;
+    return next;
+  }
+
   function doTalk(text, res) {
     const npc = findNpc(text);
     if (!npc) {
@@ -777,11 +835,18 @@ const ENG = (() => {
       line = t('engine.talk.third');
       npc.attitude = clamp(npc.attitude - 3, -100, 100);
       res.talkChanged = true;
+      const worker = ensureSecondWorker();
       res.facts.push({ t: 'note', text: t('engine.talk.next') });
+      // Рассказчик видит, что рядом действительно стало на человека больше.
+      res.facts.push({ t: 'people', list: [worker.name] });
     } else {
       line = t('engine.talk.gone');
       npc.attitude = clamp(npc.attitude - 5, -100, 100);
       res.talkChanged = true;
+      const moved = secondWorkerStepAside();
+      if (moved) {
+        res.facts.push({ t: 'note', text: t('engine.talk.gone.place', { place: DATA.places[moved].short }) });
+      }
     }
     if (res.tier === 'fail') line = t('engine.talk.fail');
     if (lang < 1) {

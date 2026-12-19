@@ -228,8 +228,12 @@ const DB = (() => {
     let seq = num(s.seq, 0);
     s.log.forEach((e, i) => {
       if (!e || typeof e !== 'object') return;
-      e.paras = Array.isArray(e.paras) ? e.paras : [];
-      e.breakdown = Array.isArray(e.breakdown) ? e.breakdown : [];
+      e.paras = Array.isArray(e.paras) ? e.paras.map(p => typeof p === 'string' ? p : String((p && (p.text || p.t)) || '')) : [];
+      e.breakdown = Array.isArray(e.breakdown) ? e.breakdown.map(p => String(p == null ? '' : p)) : [];
+      // Импортируемое сохранение не доверенное: source/kind — только из белого списка,
+      // иначе они попадают в HTML-атрибуты хроники (см. 06.ui.js, renderEntry).
+      e.source = (e.source === 'model' || e.source === 'engine') ? e.source : '';
+      e.kind = String(e.kind || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
       e.day = num(e.day, s.clock.day);
       e.hour = num(e.hour, 0);
       e.minute = num(e.minute, 0);

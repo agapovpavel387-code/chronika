@@ -770,10 +770,14 @@ const UI = (() => {
         '<figcaption><span>' + esc(e.caption || '') + '</span>' +
         '<button class="linkish" type="button" data-retake="' + esc(e.image) + '">' + T('ui.entry.retake') + '</button></figcaption></figure>'
       : '';
-    const sign = e.source
-      ? '<div class="sign ' + e.source + '">' + (e.source === 'model' ? T('ui.entry.narrator') : T('ui.entry.engine')) + (e.late ? T('ui.entry.late') : '') + '</div>'
+    // e.source и e.kind приходят в том числе из импортированного сохранения:
+    // в class попадают только известные значения, иначе это HTML-инъекция.
+    const src = (e.source === 'model' || e.source === 'engine') ? e.source : '';
+    const kind = String(e.kind || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+    const sign = src
+      ? '<div class="sign ' + src + '">' + (src === 'model' ? T('ui.entry.narrator') : T('ui.entry.engine')) + (e.late ? T('ui.entry.late') : '') + '</div>'
       : '';
-    return '<article class="entry ' + (e.kind || '') + '">' + stamp + act + paras + frame + why + sign + '</article>';
+    return '<article class="entry ' + kind + '">' + stamp + act + paras + frame + why + sign + '</article>';
   }
 
   function scrollToEnd() {

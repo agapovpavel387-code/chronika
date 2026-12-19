@@ -31,6 +31,7 @@ const MODES = (() => {
       'mode.manage.none': 'First you need a business: a workshop, a bakery, a rig. Without one there is nothing to manage.',
       'mode.hire': 'A hired hand costs {wage} a day. Now there are {workers}.',
       'mode.fire': 'One worker left, grumbling about his pay. {workers} remain.',
+      'mode.fire.last': 'There is no one to dismiss: you are working alone.',
       'mode.price': 'The price of {item} is now {price}. Every denier above the base costs you customers.',
       'mode.raw.poor': 'The raw stuff costs {cost}. There is no money.',
       'mode.raw.bought': 'Brought in {qty} {item}. Stock: {stock}.',
@@ -86,6 +87,7 @@ const MODES = (() => {
       'mode.manage.none': 'Сначала нужно дело: мастерская, пекарня, снасть. Без дела управлять нечем.',
       'mode.hire': 'Наёмный человек стоит {wage} в день. Теперь их {workers}.',
       'mode.fire': 'Один работник ушёл, ворча про расчёт. Осталось {workers}.',
+      'mode.fire.last': 'Некого увольнять: вы работаете один.',
       'mode.price': 'Цена на {item} теперь {price}. Каждый денье выше базы отнимает покупателей.',
       'mode.raw.poor': 'Сырьё стоит {cost}. Денег нет.',
       'mode.raw.bought': 'Привезли {qty} {item}. Склад: {stock}.',
@@ -177,14 +179,21 @@ const MODES = (() => {
     const b = st.business;
     const t = TYPES[b.type];
 
+    // Увольнение проверяется раньше найма: «fire a worker» и «уволить работника»
+    // содержат слово worker/работник и иначе попадали в ветку найма (аудит §2.5).
+    if (/(уволить|рассчитать)|\b(fire|dismiss|lay off|let go)\b/.test(text)) {
+      if (b.workers > 1) {
+        b.workers--;
+        res.facts.push({ t: 'note', text: I18N.t('mode.fire', { workers: b.workers }) });
+      } else {
+        res.tier = 'fail';
+        res.facts.push({ t: 'note', text: I18N.t('mode.fire.last') });
+      }
+      return;
+    }
     if (/(нанять|работник|помощник)|\b(hire|worker|workers|apprentice|hand)\b/.test(text)) {
       b.workers++;
       res.facts.push({ t: 'note', text: I18N.t('mode.hire', { wage: money(b.wage), workers: b.workers }) });
-      return;
-    }
-    if (/(уволить|рассчитать)|\b(fire|dismiss|lay off|let go)\b/.test(text) && b.workers > 1) {
-      b.workers--;
-      res.facts.push({ t: 'note', text: I18N.t('mode.fire', { workers: b.workers }) });
       return;
     }
     const priceMatch = text.match(/цен[ауы]\s*(\d+(?:[.,]\d+)?)/) || text.match(/\bprice\s*(\d+(?:[.,]\d+)?)/);
