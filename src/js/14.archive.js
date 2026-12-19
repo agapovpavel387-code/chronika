@@ -2,19 +2,25 @@
    Журнал в state.agents.journal — горячий кэш последних 1 200 событий.
    Индекс — каталог карточек. Архив — первоисточник: он не режется
    журналом и не зависит от ёмкости индекса.
-   В браузере пишет в IndexedDB (store "events"), в headless — в память. */
+   В браузере пишет в IndexedDB (store "events"), в headless — в память.
+   Политика записи: событие сначала попадает в память; durable-запись
+   повторяется с backoff, дубликаты отсекаются по run|id. health() честно
+   показывает pending/errors; при сбое архив не притворяется сохранённым. */
 const ARCHIVE = (() => {
-  const VERSION = 1;
+  const VERSION = 2;
   const DB_NAME = 'chronika-archive';
   const STORE = 'events';
+  const RETRY_MS = [1000, 2000, 4000, 8000, 16000, 30000];
   const mem = new Map();
   let dbp = null;
   let queue = [];
   let writing = false;
+  let errors = 0;
+  let lastError = '';
+  let retryTimer = null;
 
-  function keyOf(state, id) {
-    return String((state && state.run) || 'run') + '|' + String(id);
-  }
+  function runOf(state) { return String((state && state.run) || 'run'); }
+  function keyOf(state, id) { return runOf(state) + '|' + String(id); }
 
   function open() {
     if (dbp) return dbp;
@@ -27,44 +33,92 @@ const ARCHIVE = (() => {
           if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'key' });
         };
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-      } catch (e) { resolve(null); }
+        req.onerror = () => { dbp = null; resolve(null); };
+        req.onblocked = () => { dbp = null; resolve(null); };
+      } catch (e) { dbp = null; resolve(null); }
     });
     return dbp;
   }
 
+  function scheduleRetry() {
+    if (retryTimer || typeof setTimeout === 'undefined') return;
+    const ms = RETRY_MS[Math.min(Math.max(errors - 1, 0), RETRY_MS.length - 1)];
+    retryTimer = setTimeout(() => { retryTimer = null; flush(); }, ms);
+  }
+
   function flush() {
     if (!queue.length || writing) return;
+    if (typeof indexedDB === 'undefined') return; // headless: память и есть архив
     writing = true;
     open().then(db => {
-      if (!db) { queue = []; writing = false; return; }
-      const batch = queue.splice(0, 200);
+      if (!db) {
+        writing = false;
+        errors++;
+        lastError = 'indexedDB open failed';
+        scheduleRetry();
+        return;
+      }
+      const batch = queue.slice(0, 200);
+      const keys = {};
+      batch.forEach(r => { keys[r.key] = true; });
+      let tx;
       try {
-        const tx = db.transaction(STORE, 'readwrite');
+        tx = db.transaction(STORE, 'readwrite');
         const os = tx.objectStore(STORE);
         batch.forEach(rec => os.put(rec));
-        tx.oncomplete = () => { writing = false; flush(); };
-        tx.onerror = () => { writing = false; };
-      } catch (e) { writing = false; }
-    }).catch(() => { writing = false; });
+      } catch (e) {
+        writing = false;
+        errors++;
+        lastError = e && e.message ? e.message : 'transaction failed';
+        scheduleRetry();
+        return;
+      }
+      tx.oncomplete = () => {
+        batch.forEach(r => {
+          const m = mem.get(r.key);
+          if (m) m.durable = true;
+        });
+        queue = queue.filter(r => !keys[r.key]);
+        writing = false;
+        errors = 0;
+        lastError = '';
+        flush();
+      };
+      tx.onerror = tx.onabort = () => {
+        writing = false;
+        errors++;
+        lastError = (tx.error && tx.error.message) ? tx.error.message : 'write failed';
+        scheduleRetry(); // очередь не выбрасываем: те же id перезапишутся идемпотентно
+      };
+    }).catch(e => {
+      writing = false;
+      errors++;
+      lastError = e && e.message ? e.message : 'write failed';
+      scheduleRetry();
+    });
   }
 
   function append(state, rec) {
-    if (!rec || !rec.id) return null;
+    if (!rec || !rec.id) return { ok: false, error: 'event id required' };
     const key = keyOf(state, rec.id);
-    const row = Object.assign({}, rec, { key: key, run: String((state && state.run) || 'run') });
+    const run = runOf(state);
+    if (mem.has(key)) {
+      const old = mem.get(key);
+      return { ok: true, id: rec.id, key: key, duplicate: true, durable: !!old.durable, pending: queue.length };
+    }
+    const row = Object.assign({}, rec, { key: key, run: run, durable: false });
     mem.set(key, row);
-    queue.push(row);
-    if (queue.length >= 40) flush();
-    return row;
+    if (typeof indexedDB !== 'undefined') {
+      queue.push(row);
+      if (queue.length >= 40) flush();
+    }
+    return { ok: true, id: rec.id, key: key, duplicate: false, durable: false, pending: queue.length, mode: typeof indexedDB === 'undefined' ? 'memory' : 'indexedDB' };
   }
 
-  function get(state, id) {
-    return mem.get(keyOf(state, id)) || null;
-  }
+  function get(state, id) { return mem.get(keyOf(state, id)) || null; }
 
   function count(state) {
-    const run = String((state && state.run) || 'run') + '|';
+    const run = runOf(state) + '|';
     let n = 0;
     mem.forEach((v, k) => { if (k.indexOf(run) === 0) n++; });
     return n;
@@ -72,7 +126,7 @@ const ARCHIVE = (() => {
 
   function query(state, opts) {
     opts = opts || {};
-    const run = String((state && state.run) || 'run') + '|';
+    const run = runOf(state) + '|';
     const out = [];
     const limit = Math.max(1, Math.min(1000, opts.limit || 100));
     mem.forEach((v, k) => {
@@ -89,7 +143,7 @@ const ARCHIVE = (() => {
   }
 
   function load(state) {
-    const run = String((state && state.run) || 'run');
+    const run = runOf(state);
     return open().then(db => new Promise((resolve) => {
       if (!db) { resolve(count(state)); return; }
       try {
@@ -97,7 +151,9 @@ const ARCHIVE = (() => {
         const req = tx.objectStore(STORE).getAll();
         req.onsuccess = () => {
           (req.result || []).forEach(row => {
-            if (row && row.run === run && row.id) mem.set(row.key || (run + '|' + row.id), row);
+            if (!row || row.run !== run || !row.id) return;
+            row.durable = true;
+            mem.set(row.key || (run + '|' + row.id), row);
           });
           resolve(count(state));
         };
@@ -108,7 +164,7 @@ const ARCHIVE = (() => {
 
   // Сырые строки по возрастанию времени — для перестройки индекса.
   function rows(state, limit) {
-    const run = String((state && state.run) || 'run') + '|';
+    const run = runOf(state) + '|';
     const out = [];
     mem.forEach((v, k) => { if (k.indexOf(run) === 0) out.push(v); });
     out.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
@@ -116,9 +172,11 @@ const ARCHIVE = (() => {
   }
 
   function reset(state) {
-    const run = String((state && state.run) || 'run') + '|';
+    const run = runOf(state) + '|';
     Array.from(mem.keys()).forEach(k => { if (k.indexOf(run) === 0) mem.delete(k); });
     queue = [];
+    errors = 0;
+    lastError = '';
     open().then(db => {
       if (!db) return;
       try {
@@ -132,9 +190,25 @@ const ARCHIVE = (() => {
     }).catch(() => { });
   }
 
-  function stats(state) {
-    return { v: VERSION, count: count(state), memory: mem.size, mode: typeof indexedDB === 'undefined' ? 'memory' : 'indexedDB' };
+  function health(state) {
+    return {
+      v: VERSION,
+      mode: typeof indexedDB === 'undefined' ? 'memory' : 'indexedDB',
+      pending: queue.length,
+      errors: errors,
+      lastError: lastError,
+      archived: count(state),
+      durable: queue.length === 0 && errors === 0,
+      retrying: !!retryTimer
+    };
   }
 
-  return { VERSION: VERSION, append: append, get: get, count: count, query: query, rows: rows, load: load, reset: reset, stats: stats };
+  function stats(state) {
+    return Object.assign({ v: VERSION, count: count(state), memory: mem.size }, health(state));
+  }
+
+  return {
+    VERSION: VERSION, append: append, get: get, count: count, query: query,
+    rows: rows, load: load, reset: reset, health: health, stats: stats, flush: flush
+  };
 })();
