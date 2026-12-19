@@ -128,7 +128,7 @@ const DB = (() => {
     const conditions = (Array.isArray(start.conditions) ? start.conditions.filter(c => typeof c === 'string') : []).map(localizeCondition);
     const money = Math.max(0, num(start.money, 0));
     const abs = (start.abs && typeof start.abs === 'object') ? Object.assign({}, start.abs) : {};
-    return {
+    const s = {
       v: SCHEMA,
       wv: DATA.worldVersion,
       worldName: '',
@@ -172,6 +172,9 @@ const DB = (() => {
       ui: { mode: 'auto', tab: 'chronicle', frames: true },
       snapshots: []
     };
+    // T1.1/T1.4: у нового мира сразу есть sim-время и seed-потоки.
+    if (typeof SIM !== 'undefined' && SIM && typeof SIM.ensure === 'function') SIM.ensure(s);
+    return s;
   }
 
   function initPeople(s, npcs) {
@@ -204,6 +207,8 @@ const DB = (() => {
     s.clock.day = Math.max(1, num(s.clock.day, 1));
     s.clock.hour = Math.min(23, Math.max(0, num(s.clock.hour, 8)));
     s.clock.minute = Math.min(59, Math.max(0, num(s.clock.minute, 20)));
+    // T1.4: старый сейв получает sim из своих часов; новый — сверяет часы с T.
+    if (typeof SIM !== 'undefined' && SIM && typeof SIM.ensure === 'function') SIM.ensure(s);
     s.abs = s.abs || Object.assign({}, DATA.start && DATA.start.abs);
 
     s.hero = s.hero || {};
@@ -534,6 +539,7 @@ const DB = (() => {
 
   function save() {
     if (!state || !activeId) return { ok: false, error: 'нет мира' };
+    if (typeof SIM !== 'undefined' && SIM && typeof SIM.ensure === 'function') SIM.ensure(state);
     state.wv = DATA.worldVersion || state.wv;
     // Сервер строит брифинг по языку прохождения (docs §4, §6).
     state.lang = I18N.lang();
@@ -720,6 +726,10 @@ const DB = (() => {
     if (!s.place || !DATA.places[s.place]) issues.push('неизвестное место: ' + s.place);
     if (!s.knowledge) issues.push('нет знаний');
     if (!Array.isArray(s.snapshots)) issues.push('снимки — не список');
+    if (typeof SIM !== 'undefined' && SIM && s.sim) {
+      if (!Number.isFinite(Number(s.sim.T)) || Number(s.sim.T) < 0) issues.push('sim.T вне диапазона');
+      if (!s.sim.lod || typeof s.sim.lod !== 'object') issues.push('нет LOD');
+    }
     return { ok: issues.length === 0, issues };
   }
 

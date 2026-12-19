@@ -511,6 +511,23 @@ const ENG = (() => {
   /* ---------- Время ---------- */
   function tick(minutes) {
     const st = S();
+    if (typeof SIM !== 'undefined' && SIM && typeof SIM.advance === 'function') {
+      // T1.1: шаги 15/60 минут, ровно один раз на границе. Нужды интегрируются
+      // часовыми порциями, как в прежнем цикле: это сохраняет golden-поведение
+      // (дробление на 15 минут меняло порог выздоровления).
+      let acc = 0;
+      SIM.advance(st, minutes, {
+        local: function (dt) {
+          acc += dt;
+          if (st.sim.T % 60 === 0) { decay(acc / 60); acc = 0; }
+        },
+        world: function () { hourly(); },
+        day: function () { daily(); }
+      });
+      if (acc > 0) decay(acc / 60);
+      save();
+      return;
+    }
     let left = minutes;
     let guard = 0;
     while (left > 0 && guard++ < 200) {
@@ -726,6 +743,7 @@ const ENG = (() => {
       res.facts.push({ t: 'note', text: t('engine.move.blind') });
     }
     st.place = target;
+    if (typeof SIM !== 'undefined' && SIM && typeof SIM.touchPlace === 'function') SIM.touchPlace(st, target);
     const np = DATA.places[target];
     res.facts.push({ t: 'arrive', text: np.name });
     res.facts.push({ t: 'place', text: np.desc });
@@ -799,6 +817,7 @@ const ENG = (() => {
     const isFirst = !npc.met;
     const lang = S().hero.skills.language;
     npc.met = true;
+    if (typeof SIM !== 'undefined' && SIM && typeof SIM.touchPerson === 'function') SIM.touchPerson(S(), npc.id);
     npc.talkCount = (npc.talkCount || 0) + 1;
     const count = npc.talkCount;
     const repeated = !!npc.lastTalk && similar(npc.lastTalk, text);

@@ -2588,6 +2588,12 @@ const UI = (() => {
     applyLangButton();
     const hadSave = DB.hasSave();
     DB.boot();
+    // T1.2/T1.8: скрытие вкладки — пауза без догона; возврат продолжает
+    // ровно с того же T_sim, реальное время на мир не влияет.
+    if (typeof SIM !== 'undefined' && SIM && typeof SIM.bindVisibility === 'function') {
+      SIM.bindVisibility(document);
+      if (document.hidden && DB.state) SIM.pause(DB.state, 'hidden');
+    }
     bind();
     // Загруженный старый сейв мог сам переключить язык (DB.boot → I18N.setLang):
     // подписка уже стоит, поэтому применяем разметку и подпись кнопки ещё раз.
