@@ -738,7 +738,7 @@ const INDEX = (() => {
       people: Object.keys(current.byPerson || {}).length,
       places: Object.keys(current.byPlace || {}).length,
       types: Object.keys(current.byType || {}).length,
-      cap: EVENTS_CAP
+      cap: EVENTS_CAP, localCap: LOCAL_CAP
     };
   }
 
