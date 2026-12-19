@@ -4,17 +4,19 @@
 
 **Play online:** https://agapovpavel387-code.github.io/chronika/
 
-Chronika is a Russian-language survival text RPG about waking up in the past. The world is computed by a deterministic engine, not by the model: time, places, people, health, hunger, money and consequences are tracked in code. Pollinations supplies the narrator and scene illustrations that turn each turn's state into prose and a picture.
+Chronika is a survival text RPG about waking up in the past. The world is computed by a deterministic engine, not by the model: time, places, people, health, hunger, money and consequences are tracked in code. Pollinations supplies the narrator and scene illustrations that turn each turn's state into prose and a picture.
+
+**Language:** English is the primary language; Russian is available as a secondary one. Click the `RU`/`EN` button in the header (or use the language selector in Settings) to switch. The interface, the generated world, the narrator and the scenario menu all follow the selected language; a world keeps the language it was created in.
 
 ## Features
 
 - Deterministic survival simulation with its own world state and memory.
 - Pollinations text and image models narrate each turn and illustrate scenes.
-- Sign in with the **"Войти через Pollinations"** button to use your own Pollinations balance. No API keys are pasted into the page and no secret keys are shipped in the client.
+- Sign in with the **"Sign in with Pollinations"** button to use your own Pollinations balance. No API keys are pasted into the page and no secret keys are shipped in the client.
 - Offline mode: a ready-made world is playable with the local engine without signing in.
 - Progress is saved locally in the browser.
 
-The interface is currently in Russian. The Pollinations sign-in button follows the Bring Your Own Pollen flow via `<polli-connect>` and a publishable app key.
+The interface is localized (English primary, Russian secondary). The Pollinations sign-in button follows the Bring Your Own Pollen flow via `<polli-connect>` and a publishable app key.
 
 ## How Pollinations is used
 

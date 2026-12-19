@@ -9,6 +9,673 @@ const UI = (() => {
   let busy = false;
   let bridgeWarned = false;
   let lastRes = null;
+  let lastSaveKind = 'local';
+  let modalKind = '';
+  let langHintKey = '';
+
+  /* ---------------- Язык: словарь интерфейса ----------------
+     Контракт docs/I18N.md §2: все строки UI идут через I18N.t, оба языка
+     обязательны, ru — прежние строки дословно (регресс-режим). */
+  I18N.add({
+    en: {
+      'ui.save.local': 'in the browser',
+      'ui.save.localTitle': 'Saved in this browser.',
+      'ui.save.pending': 'sending…',
+      'ui.save.pendingTitle': 'Sending the world state to the server.',
+      'ui.save.synced': 'on the server',
+      'ui.save.syncedTitle': 'The server confirmed the world record in project/memory.',
+      'ui.save.error': 'save error',
+      'ui.save.errorTitle': 'The server returned an error: the state is saved only in this browser.',
+      'ui.save.offline': 'no server',
+      'ui.save.offlineTitle': 'The server is unreachable: the world lives only in this browser.',
+
+      'ui.toast.close': 'Close notification',
+      'ui.weather.storm': 'storm', 'ui.weather.cloud': 'cloudy', 'ui.weather.clear': 'clear',
+      'ui.chronicle.dayStamp': 'd.{n}',
+      'ui.chronicle.emptyStrong': 'Empty so far',
+      'ui.chronicle.empty': 'The world has not said a word yet. Enter your first action below.',
+      'ui.entry.why': 'why it turned out this way',
+      'ui.entry.you': 'You',
+      'ui.entry.developing': 'developing…',
+      'ui.entry.retake': 'retake',
+      'ui.entry.narrator': 'narrator',
+      'ui.entry.engine': 'engine',
+      'ui.entry.late': ' · later',
+      'ui.entry.frameFailed': 'the frame did not load',
+      'ui.retake.prompt': 'What should change in the frame? You can leave it empty.',
+      'ui.retake.done': 'Frame retaken',
+      'ui.retake.queued': 'Retake requested — the frame will arrive with the next ping',
+      'ui.retake.failWeb': 'Retake failed: check your Pollinations sign-in',
+      'ui.retake.failLocal': 'Retake works only via start.cmd',
+      'ui.err.server': 'server answered {n}',
+
+      'ui.need.hunger': 'Sated', 'ui.need.thirst': 'Watered', 'ui.need.fatigue': 'Rested',
+      'ui.need.health': 'Healthy', 'ui.need.warmth': 'Warm', 'ui.need.mood': 'Spirits',
+      'ui.conditions.prefix': 'Conditions: ',
+      'ui.conditions.none': 'Nothing hurts. Yet.',
+      'ui.inv.empty': 'Empty',
+      'ui.know.words': 'Words', 'ui.know.people': 'People', 'ui.know.rumors': 'Overheard',
+      'ui.know.noWords': 'none', 'ui.know.noPeople': 'no one', 'ui.know.noRumors': 'nothing',
+
+      'ui.panel.deadTitle': 'The record ends',
+      'ui.panel.deadText': 'The body could not hold. Stories like this end more often than one would like: no villain, no feat — the water simply ran out before you reached it.',
+      'ui.panel.snapshot': 'Return to a snapshot',
+      'ui.panel.restart': 'Start over',
+      'ui.panel.restartConfirm': 'Start a new record? The current one will be erased.',
+      'ui.panel.ended': 'The record has ended',
+      'ui.prod.title': 'Workshop',
+      'ui.prod.shift': 'the shift settles at sunset',
+      'ui.prod.workers': 'Workers', 'ui.prod.price': 'Price per item', 'ui.prod.demand': 'Demand per day',
+      'ui.prod.cash': 'Cash box', 'ui.prod.stock': 'Stock', 'ui.prod.stockEmpty': 'empty',
+      'ui.prod.buy': 'Buy raw stock', 'ui.prod.make': 'Produce', 'ui.prod.hire': 'Hire', 'ui.prod.raise': 'Raise the price',
+      'ui.prod.day': 'Day', 'ui.prod.made': 'Made', 'ui.prod.sold': 'Sold',
+      'ui.prod.firstShift': 'The first shift is not closed yet. Money is counted at sunset: raw stock, spoilage, the worker pay, rent.',
+      'ui.prod.debt': 'The cash box is in the red: nothing to pay with, the worker grumbles.',
+      'ui.realm.title': 'The realm',
+      'ui.realm.month': 'month {n}',
+      'ui.realm.treasury': 'Treasury', 'ui.realm.tax': 'Tax', 'ui.realm.unrest': 'Unrest',
+      'ui.realm.legitimacy': 'Legitimacy', 'ui.realm.army': 'Army',
+      'ui.realm.lastMonth': 'For the month: +{income} in levies, −{upkeep} in upkeep.',
+      'ui.realm.land': 'Land', 'ui.realm.people': 'People', 'ui.realm.garrison': 'Garrison',
+      'ui.realm.tax15': 'Tax 15%', 'ui.realm.recruit': 'Recruit soldiers', 'ui.realm.road': 'Road', 'ui.realm.campaign': 'Campaign',
+      'ui.trade.title': 'Trade', 'ui.trade.market': 'market', 'ui.trade.purse': 'Purse', 'ui.trade.day': 'Day',
+      'ui.trade.good': 'Good', 'ui.trade.price': 'Price',
+      'ui.trade.bread': 'Bread', 'ui.trade.stew': 'Stew', 'ui.trade.wine': 'Wine, a cup', 'ui.trade.lodging': 'Lodging',
+      'ui.trade.note': 'The money is enough to stop thinking only about food. It is time to open a business: a bakery or a workshop.',
+      'ui.trade.openBakery': 'Open a bakery', 'ui.trade.openWorkshop': 'Cloth workshop',
+      'ui.survival.title': 'Survival', 'ui.survival.day': 'day {n}',
+      'ui.survival.note1': 'For now only one thing counts: living to the next day. Work at the wharf, water, food, a place to lie down.',
+      'ui.survival.hunger': 'Hunger', 'ui.survival.thirst': 'Thirst',
+      'ui.survival.work': 'Look for work', 'ui.survival.water': 'Water', 'ui.survival.food': 'Food',
+      'ui.survival.note2': 'Every action eats time. The longer you go without food and water, the worse things go.',
+      'ui.news.title': 'On the street they say',
+
+      'ui.chip.look': 'look around',
+      'ui.chip.say': 'say a few words to him',
+      'ui.chip.back': 'step back to the water',
+      'ui.chip.wharf.work': 'ask the foreman for work', 'ui.chip.wharf.talk': 'talk to the docker',
+      'ui.chip.clothhall.talk': 'talk to the broker', 'ui.chip.clothhall.look': 'look at the cloth',
+      'ui.chip.market.buy': 'buy some bread', 'ui.chip.market.prices': 'ask the vendor about prices',
+      'ui.chip.tavern.order': 'order some stew', 'ui.chip.tavern.lodging': 'ask the hostess about lodging',
+      'ui.chip.weavers.work': 'ask the weaver for work', 'ui.chip.weavers.look': 'look at the loom',
+      'ui.chip.fullers.hire': 'hire on to turn the wheel', 'ui.chip.fullers.water': 'ask about the water',
+      'ui.chip.dyeworks.hire': 'hire on at the dyeworks', 'ui.chip.dyeworks.dye': 'ask about the dye',
+      'ui.chip.gates.directions': 'ask the guard for directions', 'ui.chip.gates.pass': 'go through the gate',
+      'ui.chip.belfry.look': 'look at the town hall', 'ui.chip.belfry.talk': 'talk to the councillor',
+      'ui.chip.church.talk': 'talk to the monk', 'ui.chip.church.bread': 'ask for bread',
+      'ui.chip.begijnhof.water': 'ask for water', 'ui.chip.begijnhof.lodging': 'ask about lodging',
+      'ui.chip.country.road': 'walk along the road', 'ui.chip.country.look': 'look over the field',
+
+      'ui.cmd.prod.buy': 'buy 4 raw stock', 'ui.cmd.prod.make': 'produce', 'ui.cmd.prod.hire': 'hire a worker',
+      'ui.cmd.prod.price': 'price {n}',
+      'ui.cmd.realm.tax': 'tax 15', 'ui.cmd.realm.recruit': 'recruit 100 soldiers',
+      'ui.cmd.realm.road': 'road to Ostia', 'ui.cmd.realm.campaign': 'campaign',
+      'ui.cmd.trade.bakery': 'open a bakery', 'ui.cmd.trade.workshop': 'open a cloth workshop',
+      'ui.cmd.survival.work': 'go to the wharf and ask for work',
+      'ui.cmd.survival.water': 'find water and drink', 'ui.cmd.survival.food': 'go to the tavern and eat',
+
+      'ui.send.write': 'Write', 'ui.send.busy': 'The world answers',
+      'ui.pending.waiting': 'the narrator is taking this turn',
+      'ui.pending.sayMyself': 'speak for myself',
+      'ui.pending.engine': 'the engine speaks',
+      'ui.pending.stillWriting': 'the narrator is still writing',
+      'ui.act.over': 'The record has ended: start over or return to a snapshot',
+      'ui.narrate.rules': 'The narrator broke the rules of the world — the engine replaced the text',
+      'ui.narrate.lateRules': 'The late narrator reply failed the check — the engine text was kept',
+      'ui.narrate.lateUpdated': 'The narrator answered — the record was updated',
+      'ui.narrate.lastUpdated': 'The narrator answered — the last record was updated',
+      'ui.narrate.prefix': 'Narrator: ',
+      'ui.narrate.framePrefix': 'The frame failed: ',
+      'ui.narrate.frameNoServer': 'The frame failed: the server did not answer',
+      'ui.narrate.noAnswer': 'The narrator did not answer — the engine speaks',
+      'ui.narrate.notConnected': 'The narrator is not connected: the engine speaks. start.cmd is needed',
+      'ui.auth.connected': 'Pollinations account connected — the narrator and frames are alive',
+      'ui.auth.disconnected': 'Pollinations account disconnected — the engine speaks',
+
+      'ui.modal.settings': 'Settings', 'ui.modal.memory': 'World memory', 'ui.modal.snapshots': 'Snapshots',
+      'ui.snap.none': 'No snapshots: the world has not begun.',
+      'ui.snap.restore': 'Restore',
+      'ui.snap.none2': 'No snapshots. A snapshot is a point you can roll back to.',
+      'ui.snap.confirm': 'Return to this snapshot? The current record will be replaced.',
+      'ui.snap.done': 'Rolled back to the snapshot',
+      'ui.snap.made': 'Snapshot made',
+
+      'ui.set.bridgeWeb': 'Narrator and frames — via Pollinations',
+      'ui.set.bridgeWebHelp': 'Pollinations BYOP sign-in: requests go straight from the browser with the key of this tab and spend your Pollen balance. Numbers and death are always counted by the engine: the narrator only describes. While the account is not connected or the model is silent, the engine speaks, and the record shows who exactly.',
+      'ui.set.bridgeLocal': 'Narrator — live, via the bridge',
+      'ui.set.bridgeLocalHelp': 'The turn goes to turn.json, the reply is read from reply.json. Launch via start.cmd is needed. Numbers and death are always counted by the engine: the narrator only describes. While it is silent, the engine speaks, and the record shows who exactly.',
+      'ui.set.timeout': 'Wait for the reply, seconds',
+      'ui.set.account': 'Pollinations account',
+      'ui.set.checking': 'checking…',
+      'ui.set.accountHelp': 'Sign in with the button in the header. Pollinations issues the key after your consent; it is stored only in this tab (sessionStorage) and spends your Pollen balance. After closing the tab, sign in again. Without sign-in the game works offline: the narrator is the engine, no frames.',
+      'ui.set.key': 'Pollinations key',
+      'ui.set.saveKey': 'Save key', 'ui.set.removeKey': 'Remove',
+      'ui.set.keyHelp': 'The key is from enter.pollinations.ai/keys. It lies on the server in project/pollinations.key and is never returned to the browser. Without a key the narrator works free (45 seconds between replies), no frames.',
+      'ui.set.snapNow': 'Make a snapshot',
+      'ui.set.pushState': 'Save state.json',
+      'ui.set.export': 'Download file', 'ui.set.import': 'Load state',
+      'ui.set.webNote': 'The world and the chronicle are stored in the localStorage of this browser and are not sent anywhere except Pollinations requests with a connected account. “Download file” saves a backup copy.',
+      'ui.set.localNote': 'When launched via start.cmd the state and the chronicle are written to project/memory automatically — “Save state.json” is needed only for a manual rebuild of the briefing. Without a server use “Download file”.',
+      'ui.set.view': 'View', 'ui.set.viewFrame': 'With frames', 'ui.set.viewProse': 'Text only',
+      'ui.set.viewHelp': 'With frames: the setting is shown by an image, the narrator writes dryly and briefly — only the action, the consequence and bodily sensations. Text only: no images, the narrator paints the world in words — in detail and literarily.',
+      'ui.set.scenario': 'Scenario', 'ui.set.scenarioBtn': 'Scenario and runs',
+      'ui.set.scenarioHelp': 'Your world by the form, the ready-made canon and the list of runs. The same screen is opened by the “Scenario” button in the header.',
+      'ui.set.save': 'Save', 'ui.set.saved': 'Settings saved',
+      'ui.set.framesOn': 'With frames: the text is dry, the setting is shown by an image',
+      'ui.set.framesOff': 'Text only: the narrator describes the world in detail',
+      'ui.set.lang': 'Interface language',
+      'ui.set.langHelp': 'The interface switches at once; the recorded chronicle and generated worlds stay in the language they were written in.',
+      'ui.set.insertKey': 'Paste the sk_… key',
+      'ui.set.keySaved': 'The key is saved on the server',
+      'ui.set.keyRemoved': 'The key is removed — free mode',
+      'ui.set.failed': 'Failed: ',
+      'ui.set.noWorld': 'The world has not begun: choose a scenario',
+      'ui.set.saving': 'Saving',
+      'ui.set.stateSaved': 'state.json saved (day {n})',
+      'ui.set.needServer': 'Failed: launch via start.cmd is needed',
+      'ui.set.exportPrefix': 'chronica-day-',
+      'ui.set.loaded': 'State loaded',
+      'ui.set.resetConfirm': 'Erase the current record and start over?',
+      'ui.set.reset': 'Start over',
+      'ui.set.resetNote': 'Start over erases the current record in this browser. First make a snapshot or download the state.',
+
+      'ui.pol.accountOn': 'Pollinations account: connected',
+      'ui.pol.accountOff': 'Pollinations account: not connected — sign in with the button in the header',
+      'ui.pol.narrator': ' · narrator: ', 'ui.pol.frames': ' · frames: ', 'ui.pol.view': ' · view: ',
+      'ui.pol.framesOn': 'with frames', 'ui.pol.framesOff': 'text only',
+      'ui.pol.keyYes': 'Key: present · ', 'ui.pol.keyNo': 'No key · ',
+      'ui.pol.perMillion': ' $ per 1M',
+      'ui.pol.noInternet': 'No connection to Pollinations: check the internet',
+      'ui.pol.noServer': 'The server does not answer: start.cmd is needed',
+
+      'ui.mem.notStarted': 'The world has not begun: choose a scenario — a ready-made world or a form.',
+      'ui.mem.nothing': 'Nothing recorded yet.',
+      'ui.mem.none': 'none', 'ui.mem.quiet': 'quiet', 'ui.mem.noone': 'no one',
+      'ui.mem.integrityOk': 'integrity: ok', 'ui.mem.integrity': 'integrity: ',
+      'ui.mem.noViolations': 'no contradictions caught',
+      'ui.mem.lead': 'This is what the game remembers regardless of the model: words, people, rumours, facts. Nothing disappears from here between turns. ',
+      'ui.mem.schema': 'Schema v', 'ui.mem.records': ' · records ', 'ui.mem.archive': ' · in the archive ',
+      'ui.mem.words': 'Words', 'ui.mem.people': 'People', 'ui.mem.rumors': 'Rumours',
+      'ui.mem.facts': 'Facts', 'ui.mem.check': 'Narration check',
+      'ui.mem.webNote': 'The web version stores the world only in the localStorage of this browser; the history of turns is available here and in the file downloaded via “Settings → Download file”.',
+      'ui.mem.restore': 'Take the world from the server',
+      'ui.mem.localNote': 'The turn journal and the briefing lie in project/memory: state.json, chronicle.jsonl, briefing.md. If the browser lost the save, the world rises from here.',
+      'ui.mem.briefing': 'briefing for the narrator',
+      'ui.mem.full': 'full state (JSON)',
+      'ui.mem.restoreConfirm': 'Replace the current world with the one recorded in the server memory?',
+      'ui.mem.noStateServer': 'the server has no state',
+      'ui.mem.restored': 'World restored from the server memory: day {n}',
+      'ui.mem.worldLang': 'World language: {lang}',
+      'ui.mem.langRu': 'Russian', 'ui.mem.langEn': 'English',
+      'ui.mem.attitudeUp': 'well disposed', 'ui.mem.attitudeDown': 'not disposed',
+
+      'ui.lang.nameEn': 'English', 'ui.lang.nameRu': 'Русский',
+      'ui.lang.wordEn': 'English', 'ui.lang.wordRu': 'Russian',
+      'ui.lang.worldMismatch': 'This world was written in {lang}. The interface can be switched; the world stays as it was written.',
+      'ui.lang.switchTo': 'Switch interface language to {lang}',
+
+      'ui.intro.factLang': 'The language around is unfamiliar: short words, hard consonants.',
+      'ui.intro.factPhone': 'A phone in the pocket: 12%, no network. No charger.',
+      'ui.world.defaultTitle': 'Chronicle'
+    },
+    ru: {
+      'ui.save.local': 'в браузере',
+      'ui.save.localTitle': 'Сохранено в этом браузере.',
+      'ui.save.pending': 'отправляю…',
+      'ui.save.pendingTitle': 'Отправляю состояние мира на сервер.',
+      'ui.save.synced': 'на сервере',
+      'ui.save.syncedTitle': 'Сервер подтвердил запись мира в project/memory.',
+      'ui.save.error': 'ошибка записи',
+      'ui.save.errorTitle': 'Сервер ответил ошибкой: состояние сохранено только в этом браузере.',
+      'ui.save.offline': 'без сервера',
+      'ui.save.offlineTitle': 'Сервер недоступен: мир хранится только в этом браузере.',
+
+      'ui.toast.close': 'Закрыть уведомление',
+      'ui.weather.storm': 'гроза', 'ui.weather.cloud': 'облачно', 'ui.weather.clear': 'ясно',
+      'ui.chronicle.dayStamp': 'д.{n}',
+      'ui.chronicle.emptyStrong': 'Пока пусто',
+      'ui.chronicle.empty': 'Мир ещё не сказал ни слова. Введите первое действие внизу.',
+      'ui.entry.why': 'почему так вышло',
+      'ui.entry.you': 'Вы',
+      'ui.entry.developing': 'проявляется…',
+      'ui.entry.retake': 'переснять',
+      'ui.entry.narrator': 'рассказчик',
+      'ui.entry.engine': 'движок',
+      'ui.entry.late': ' · позже',
+      'ui.entry.frameFailed': 'кадр не открылся',
+      'ui.retake.prompt': 'Что изменить в кадре? Можно оставить пустым.',
+      'ui.retake.done': 'Кадр переснят',
+      'ui.retake.queued': 'Попросил переснять — кадр придёт со следующим пингом',
+      'ui.retake.failWeb': 'Переснять не вышло: проверьте вход через Pollinations',
+      'ui.retake.failLocal': 'Переснять можно только через start.cmd',
+      'ui.err.server': 'сервер ответил {n}',
+
+      'ui.need.hunger': 'Сыт', 'ui.need.thirst': 'Пит', 'ui.need.fatigue': 'Отдохнул',
+      'ui.need.health': 'Здоров', 'ui.need.warmth': 'Согрет', 'ui.need.mood': 'Духом',
+      'ui.conditions.prefix': 'Состояния: ',
+      'ui.conditions.none': 'Ничего не болит. Пока.',
+      'ui.inv.empty': 'Пусто',
+      'ui.know.words': 'Слова', 'ui.know.people': 'Люди', 'ui.know.rumors': 'Услышано',
+      'ui.know.noWords': 'ни одного', 'ui.know.noPeople': 'никого', 'ui.know.noRumors': 'ничего',
+
+      'ui.panel.deadTitle': 'Запись окончена',
+      'ui.panel.deadText': 'Тело не выдержало. Так заканчиваются такие истории чаще, чем хочется: без злодея, без подвига — просто вода кончилась раньше, чем вы дошли до неё.',
+      'ui.panel.snapshot': 'Вернуться к снимку',
+      'ui.panel.restart': 'Начать заново',
+      'ui.panel.restartConfirm': 'Начать новую запись? Текущая будет стёрта.',
+      'ui.panel.ended': 'Запись окончена',
+      'ui.prod.title': 'Производство',
+      'ui.prod.shift': 'смена считается на закате',
+      'ui.prod.workers': 'Работников', 'ui.prod.price': 'Цена за штуку', 'ui.prod.demand': 'Спрос в день',
+      'ui.prod.cash': 'Касса', 'ui.prod.stock': 'Склад', 'ui.prod.stockEmpty': 'пусто',
+      'ui.prod.buy': 'Закупить сырьё', 'ui.prod.make': 'Произвести', 'ui.prod.hire': 'Нанять', 'ui.prod.raise': 'Поднять цену',
+      'ui.prod.day': 'День', 'ui.prod.made': 'Сделано', 'ui.prod.sold': 'Продано',
+      'ui.prod.firstShift': 'Первая смена ещё не закрыта. Деньги считаются на закате: сырьё, порча, плата работнику, аренда.',
+      'ui.prod.debt': 'Касса в минусе: платить нечем, работник ворчит.',
+      'ui.realm.title': 'Государство',
+      'ui.realm.month': 'месяц {n}',
+      'ui.realm.treasury': 'Казна', 'ui.realm.tax': 'Налог', 'ui.realm.unrest': 'Смута',
+      'ui.realm.legitimacy': 'Легитимность', 'ui.realm.army': 'Войско',
+      'ui.realm.lastMonth': 'За месяц: +{income} сборов, −{upkeep} содержания.',
+      'ui.realm.land': 'Земля', 'ui.realm.people': 'Люди', 'ui.realm.garrison': 'Гарнизон',
+      'ui.realm.tax15': 'Налог 15%', 'ui.realm.recruit': 'Набрать воинов', 'ui.realm.road': 'Дорога', 'ui.realm.campaign': 'Поход',
+      'ui.trade.title': 'Оборот', 'ui.trade.market': 'рынок', 'ui.trade.purse': 'Кошель', 'ui.trade.day': 'День',
+      'ui.trade.good': 'Товар', 'ui.trade.price': 'Цена',
+      'ui.trade.bread': 'Хлеб', 'ui.trade.stew': 'Похлёбка', 'ui.trade.wine': 'Вино, кружка', 'ui.trade.lodging': 'Ночлег',
+      'ui.trade.note': 'Денег хватает, чтобы не думать только о еде. Пора открывать дело: пекарню или мастерскую.',
+      'ui.trade.openBakery': 'Открыть пекарню', 'ui.trade.openWorkshop': 'Мастерская',
+      'ui.survival.title': 'Выживание', 'ui.survival.day': 'день {n}',
+      'ui.survival.note1': 'Пока считается только одно: дожить до следующего дня. Работа на пристани, вода, еда, место, где лечь.',
+      'ui.survival.hunger': 'Голод', 'ui.survival.thirst': 'Жажда',
+      'ui.survival.work': 'Искать работу', 'ui.survival.water': 'Вода', 'ui.survival.food': 'Еда',
+      'ui.survival.note2': 'Каждое действие съедает время. Чем дольше вы без еды и воды, тем хуже идут дела.',
+      'ui.news.title': 'На улице говорят',
+
+      'ui.chip.look': 'осмотреться',
+      'ui.chip.say': 'сказать ему несколько слов',
+      'ui.chip.back': 'отступить к воде',
+      'ui.chip.wharf.work': 'просить работу у артельщика', 'ui.chip.wharf.talk': 'заговорить с грузчиком',
+      'ui.chip.clothhall.talk': 'заговорить с маклером', 'ui.chip.clothhall.look': 'посмотреть на сукно',
+      'ui.chip.market.buy': 'купить хлеба', 'ui.chip.market.prices': 'спросить торговку о ценах',
+      'ui.chip.tavern.order': 'заказать похлёбку', 'ui.chip.tavern.lodging': 'спросить хозяйку о ночлеге',
+      'ui.chip.weavers.work': 'просить работу у ткача', 'ui.chip.weavers.look': 'посмотреть на станок',
+      'ui.chip.fullers.hire': 'наняться крутить колесо', 'ui.chip.fullers.water': 'спросить про воду',
+      'ui.chip.dyeworks.hire': 'наняться в красильню', 'ui.chip.dyeworks.dye': 'спросить про краску',
+      'ui.chip.gates.directions': 'спросить у стражника дорогу', 'ui.chip.gates.pass': 'пройти за ворота',
+      'ui.chip.belfry.look': 'посмотреть на ратушу', 'ui.chip.belfry.talk': 'заговорить с советником',
+      'ui.chip.church.talk': 'заговорить с монахом', 'ui.chip.church.bread': 'попросить хлеба',
+      'ui.chip.begijnhof.water': 'попросить воды', 'ui.chip.begijnhof.lodging': 'спросить о ночлеге',
+      'ui.chip.country.road': 'идти по дороге', 'ui.chip.country.look': 'осмотреться на поле',
+
+      'ui.cmd.prod.buy': 'закупить 4', 'ui.cmd.prod.make': 'произвести', 'ui.cmd.prod.hire': 'нанять работника',
+      'ui.cmd.prod.price': 'цена {n}',
+      'ui.cmd.realm.tax': 'налог 15', 'ui.cmd.realm.recruit': 'набрать 100 воинов',
+      'ui.cmd.realm.road': 'дорога в Остии', 'ui.cmd.realm.campaign': 'поход',
+      'ui.cmd.trade.bakery': 'открыть пекарню', 'ui.cmd.trade.workshop': 'открыть мастерскую сетей',
+      'ui.cmd.survival.work': 'идти на пристань и просить работу',
+      'ui.cmd.survival.water': 'найти воду и напиться', 'ui.cmd.survival.food': 'идти в таверну и поесть',
+
+      'ui.send.write': 'Записать', 'ui.send.busy': 'Мир отвечает',
+      'ui.pending.waiting': 'ход у рассказчика',
+      'ui.pending.sayMyself': 'сказать самому',
+      'ui.pending.engine': 'говорит движок',
+      'ui.pending.stillWriting': 'рассказчик ещё пишет',
+      'ui.act.over': 'Запись окончена: начните заново или вернитесь к снимку',
+      'ui.narrate.rules': 'Рассказчик нарушил правила мира — текст заменён движком',
+      'ui.narrate.lateRules': 'Поздний ответ рассказчика не прошёл проверку — оставлен текст движка',
+      'ui.narrate.lateUpdated': 'Рассказчик ответил — запись обновлена',
+      'ui.narrate.lastUpdated': 'Рассказчик ответил — последняя запись обновлена',
+      'ui.narrate.prefix': 'Рассказчик: ',
+      'ui.narrate.framePrefix': 'Кадр не вышел: ',
+      'ui.narrate.frameNoServer': 'Кадр не вышел: сервер не ответил',
+      'ui.narrate.noAnswer': 'Рассказчик не ответил — говорит движок',
+      'ui.narrate.notConnected': 'Рассказчик не подключён: говорит движок. Нужен start.cmd',
+      'ui.auth.connected': 'Аккаунт Pollinations подключён — рассказчик и кадры ожили',
+      'ui.auth.disconnected': 'Аккаунт Pollinations отключён — говорит движок',
+
+      'ui.modal.settings': 'Настройки', 'ui.modal.memory': 'Память мира', 'ui.modal.snapshots': 'Снимки',
+      'ui.snap.none': 'Снимков нет: мир ещё не начат.',
+      'ui.snap.restore': 'Вернуться',
+      'ui.snap.none2': 'Снимков нет. Снимок — точка, к которой можно откатиться.',
+      'ui.snap.confirm': 'Вернуться к этому снимку? Текущая запись будет заменена.',
+      'ui.snap.done': 'Откатились к снимку',
+      'ui.snap.made': 'Снимок сделан',
+
+      'ui.set.bridgeWeb': 'Рассказчик и кадры — через Pollinations',
+      'ui.set.bridgeWebHelp': 'Вход через Pollinations BYOP: запросы идут прямо из браузера с вашим ключом этой вкладки и тратят ваш баланс Pollen. Числа и смерть всегда считает движок: рассказчик только описывает. Пока аккаунт не подключён или модель молчит — говорит движок, и в записи видно, кто именно.',
+      'ui.set.bridgeLocal': 'Рассказчик — живой, через мост',
+      'ui.set.bridgeLocalHelp': 'Ход уходит в turn.json, ответ читается из reply.json. Нужен запуск через start.cmd. Числа и смерть всегда считает движок: рассказчик только описывает. Пока он молчит — говорит движок, и в записи видно, кто именно.',
+      'ui.set.timeout': 'Ждать ответа, секунд',
+      'ui.set.account': 'Аккаунт Pollinations',
+      'ui.set.checking': 'проверяю…',
+      'ui.set.accountHelp': 'Вход — кнопкой в шапке экрана. Ключ выдаёт Pollinations после вашего согласия; он хранится только в этой вкладке (sessionStorage) и тратит ваш баланс Pollen. После закрытия вкладки войдите заново. Без входа игра работает офлайн: рассказчик — движок, кадров нет.',
+      'ui.set.key': 'Ключ Pollinations',
+      'ui.set.saveKey': 'Сохранить ключ', 'ui.set.removeKey': 'Убрать',
+      'ui.set.keyHelp': 'Ключ с enter.pollinations.ai/keys. Лежит на сервере в project/pollinations.key и в браузер не возвращается. Без ключа рассказчик работает бесплатно (45 секунд между ответами), кадров нет.',
+      'ui.set.snapNow': 'Сделать снимок',
+      'ui.set.pushState': 'Сохранить state.json',
+      'ui.set.export': 'Скачать файл', 'ui.set.import': 'Загрузить состояние',
+      'ui.set.webNote': 'Мир и хроника хранятся в localStorage этого браузера и никуда не отправляются, кроме запросов к Pollinations при подключённом аккаунте. «Скачать файл» сохраняет резервную копию.',
+      'ui.set.localNote': 'При запуске через start.cmd состояние и хроника пишутся сами в project/memory — «Сохранить state.json» нужен только для ручной пересборки памятки. Без сервера используйте «Скачать файл».',
+      'ui.set.view': 'Вид игры', 'ui.set.viewFrame': 'С кадром', 'ui.set.viewProse': 'Без кадра',
+      'ui.set.viewHelp': 'С кадром: обстановку показывает изображение, рассказчик пишет сухо и коротко — только действие, следствие и телесные ощущения. Без кадра: изображений нет, рассказчик рисует мир текстом — подробно и литературно.',
+      'ui.set.scenario': 'Сценарий', 'ui.set.scenarioBtn': 'Сценарий и прохождения',
+      'ui.set.scenarioHelp': 'Свой мир по анкете, готовый канон и список прохождений. Тот же экран открывает кнопка «Сценарий» в шапке.',
+      'ui.set.save': 'Сохранить', 'ui.set.saved': 'Настройки сохранены',
+      'ui.set.framesOn': 'С кадром: текст сухой, обстановку показывает изображение',
+      'ui.set.framesOff': 'Без кадра: рассказчик описывает мир подробно',
+      'ui.set.lang': 'Язык интерфейса',
+      'ui.set.langHelp': 'Интерфейс переключается сразу; записанная хроника и созданные миры остаются на языке записи.',
+      'ui.set.insertKey': 'Вставьте ключ sk_…',
+      'ui.set.keySaved': 'Ключ сохранён на сервере',
+      'ui.set.keyRemoved': 'Ключ убран — бесплатный режим',
+      'ui.set.failed': 'Не вышло: ',
+      'ui.set.noWorld': 'Мир ещё не начат: выберите сценарий',
+      'ui.set.saving': 'Сохраняю',
+      'ui.set.stateSaved': 'state.json сохранён (день {n})',
+      'ui.set.needServer': 'Не вышло: нужен запуск через start.cmd',
+      'ui.set.exportPrefix': 'chronica-день-',
+      'ui.set.loaded': 'Состояние загружено',
+      'ui.set.resetConfirm': 'Стереть текущую запись и начать сначала?',
+      'ui.set.reset': 'Начать заново',
+      'ui.set.resetNote': 'Начать заново стирает текущую запись в этом браузере. Сначала сделайте снимок или выгрузите состояние.',
+
+      'ui.pol.accountOn': 'Аккаунт Pollinations: подключён',
+      'ui.pol.accountOff': 'Аккаунт Pollinations: не подключён — вход кнопкой в шапке',
+      'ui.pol.narrator': ' · рассказчик: ', 'ui.pol.frames': ' · кадры: ', 'ui.pol.view': ' · вид: ',
+      'ui.pol.framesOn': 'с кадром', 'ui.pol.framesOff': 'без кадра',
+      'ui.pol.keyYes': 'Ключ: есть · ', 'ui.pol.keyNo': 'Ключа нет · ',
+      'ui.pol.perMillion': ' $ за 1M',
+      'ui.pol.noInternet': 'Нет связи с Pollinations: проверьте интернет',
+      'ui.pol.noServer': 'Сервер не отвечает: нужен start.cmd',
+
+      'ui.mem.notStarted': 'Мир ещё не начат: выберите сценарий — готовый мир или анкету.',
+      'ui.mem.nothing': 'Пока ничего не записано.',
+      'ui.mem.none': 'ни одного', 'ui.mem.quiet': 'тихо', 'ui.mem.noone': 'никого',
+      'ui.mem.integrityOk': 'целостность: ок', 'ui.mem.integrity': 'целостность: ',
+      'ui.mem.noViolations': 'противоречий не поймано',
+      'ui.mem.lead': 'Это то, что игра помнит независимо от модели: слова, люди, слухи, факты. Отсюда ничего не пропадает между ходами. ',
+      'ui.mem.schema': 'Схема v', 'ui.mem.records': ' · записей ', 'ui.mem.archive': ' · в архиве ',
+      'ui.mem.words': 'Слова', 'ui.mem.people': 'Люди', 'ui.mem.rumors': 'Слухи',
+      'ui.mem.facts': 'Факты', 'ui.mem.check': 'Проверка рассказа',
+      'ui.mem.webNote': 'Веб-версия хранит мир только в localStorage этого браузера; история ходов доступна здесь же и в файле, скачанном через «Настройки → Скачать файл».',
+      'ui.mem.restore': 'Взять мир с сервера',
+      'ui.mem.localNote': 'Журнал ходов и брифинг лежат в project/memory: state.json, chronicle.jsonl, briefing.md. Если браузер потерял сохранение, мир поднимается отсюда.',
+      'ui.mem.briefing': 'брифинг для рассказчика',
+      'ui.mem.full': 'полное состояние (JSON)',
+      'ui.mem.restoreConfirm': 'Заменить текущий мир тем, что записан в памяти сервера?',
+      'ui.mem.noStateServer': 'на сервере нет состояния',
+      'ui.mem.restored': 'Мир восстановлен из памяти сервера: день {n}',
+      'ui.mem.worldLang': 'Язык мира: {lang}',
+      'ui.mem.langRu': 'русский', 'ui.mem.langEn': 'английский',
+      'ui.mem.attitudeUp': 'расположен', 'ui.mem.attitudeDown': 'не расположен',
+
+      'ui.lang.nameEn': 'English', 'ui.lang.nameRu': 'Русский',
+      'ui.lang.wordEn': 'английском', 'ui.lang.wordRu': 'русском',
+      'ui.lang.worldMismatch': 'Этот мир записан на {lang}. Интерфейс можно переключить, а мир останется как записан.',
+      'ui.lang.switchTo': 'Переключить язык интерфейса на {lang}',
+
+      'ui.intro.factLang': 'Язык вокруг незнакомый: слова короткие, согласные жёсткие.',
+      'ui.intro.factPhone': 'В кармане телефон: 12 %, сети нет. Зарядки нет.',
+      'ui.world.defaultTitle': 'Хроника'
+    }
+  });
+
+
+  /* Второй блок словаря: экран сценария и переключатель языка. */
+  I18N.add({
+    en: {
+      'ui.act.placeholder': 'What do you do?',
+      'ui.scen.title': 'Scenario',
+      'ui.scen.later': 'Later',
+      'ui.scen.close': 'Close',
+      'ui.scen.leadForm': 'The world is built once: time, place, order, people, the beginning. An empty field means “decide for me”.',
+      'ui.scen.world': 'World',
+      'ui.scen.epoch': 'Epoch and time',
+      'ui.scen.epochHelp': 'for example: the end of a century, a trading town by a big river',
+      'ui.scen.place': 'Place',
+      'ui.scen.placeHelp': 'a provincial river port, a mountain monastery, a border outpost',
+      'ui.scen.season': 'Season',
+      'ui.scen.seasonAny': 'decide for me',
+      'ui.scen.seasonSpring': 'spring',
+      'ui.scen.seasonSummer': 'summer',
+      'ui.scen.seasonAutumn': 'autumn',
+      'ui.scen.seasonWinter': 'winter',
+      'ui.scen.tone': 'Tone',
+      'ui.scen.toneHelp': 'grim survival, a warm tale, a dry protocol',
+      'ui.scen.order': 'Who rules here',
+      'ui.scen.orderHelp': 'a guild council, heavy taxes',
+      'ui.scen.names': 'Names and speech',
+      'ui.scen.namesHelp': 'short craft names, a speech with hissing sounds',
+      'ui.scen.hero': 'Hero',
+      'ui.scen.heroName': 'Name',
+      'ui.scen.heroNameHelp': 'in play the hero is always “you”',
+      'ui.scen.heroAge': 'Age',
+      'ui.scen.heroOrigin': 'Where from',
+      'ui.scen.heroOriginHelp': 'where the hero came from to this world',
+      'ui.scen.heroTrade': 'Trade',
+      'ui.scen.heroTradeHelp': 'a carpenter, able to count',
+      'ui.scen.heroMoney': 'Starting money',
+      'ui.scen.heroMoneyHelp': 'deniers, 0–200',
+      'ui.scen.heroDefault': 'You',
+      'ui.scen.begin': 'Beginning',
+      'ui.scen.situation': 'How it begins',
+      'ui.scen.situationHelp': 'I wake up alone at the wharf, no money, strangers around',
+      'ui.scen.brief': 'Free description',
+      'ui.scen.briefHelp': 'everything important about the world: up to 1200 characters',
+      'ui.scen.back': 'Back',
+      'ui.scen.build': 'Build world',
+      'ui.scen.buildNote': 'The narrator builds the new world; a key and start.cmd are needed for that. The ready-made world and runs are created in the browser, without a key.',
+      'ui.scen.waiting': 'The narrator is building the world',
+      'ui.scen.waitNote': 'One model pass: places, people, prices, rumours, the beginning. Usually less than a minute.',
+      'ui.scen.cancel': 'Cancel',
+      'ui.scen.cancelled': 'Build cancelled — the form is intact',
+      'ui.scen.previewNew': 'new world',
+      'ui.scen.newWorldTitle': 'New world',
+      'ui.scen.previewEdit': 'editing',
+      'ui.scen.titleLabel': 'World title',
+      'ui.scen.places': 'Places',
+      'ui.scen.people': 'People',
+      'ui.scen.prices': 'Prices',
+      'ui.scen.priceBread': 'bread',
+      'ui.scen.priceAle': 'ale',
+      'ui.scen.priceCloth': 'cloth',
+      'ui.scen.noPrices': 'not set',
+      'ui.scen.start': 'Start',
+      'ui.scen.startPlace': 'Starting place',
+      'ui.scen.startHour': 'Starting hour',
+      'ui.scen.day': 'day {n}',
+      'ui.scen.notSet': 'not set',
+      'ui.scen.intro': 'Intro',
+      'ui.scen.introNone': 'No intro set.',
+      'ui.scen.toneMeta': 'tone: {tone}',
+      'ui.scen.workLabel': 'work: {name}',
+      'ui.scen.retry': 'Build again',
+      'ui.scen.edit': 'Edit',
+      'ui.scen.beginBtn': 'Begin',
+      'ui.scen.editCancel': 'Cancel',
+      'ui.scen.editSave': 'Save edits',
+      'ui.scen.editNote': 'The edit is checked by the same validator as on the server: place and people names must stay distinct and meaningful.',
+      'ui.scen.noPlaces': 'no places',
+      'ui.scen.noPeople': 'no people',
+      'ui.scen.startCardLead': 'Each scenario is a separate life: its own world, its own hero, its own record. Time and names remain here; in the prose they are not spoken.',
+      'ui.scen.presetKind': 'ready-made world',
+      'ui.scen.presetTitle': 'The river cloth town',
+      'ui.scen.presetText': 'The canon of the game: the wharf, the cloth hall, the market. Without a narrator and without a key — you can play at once.',
+      'ui.scen.presetGo': 'play the canon',
+      'ui.scen.newKind': 'your scenario',
+      'ui.scen.newTitle': 'Build a world',
+      'ui.scen.newText': 'The form: time, place, order, hero, the beginning. The narrator will build the world tables once.',
+      'ui.scen.newGo': 'fill the form',
+      'ui.scen.worlds': 'My runs',
+      'ui.scen.draftSaved': 'form draft saved',
+      'ui.scen.worldsLead': 'There can be several runs: each has its own world and its own record. “Current” is the world open in the game.',
+      'ui.scen.noWorlds': 'No runs yet. Create the first one — a ready-made world or a form.',
+      'ui.scen.current': 'current',
+      'ui.scen.continue': 'Continue',
+      'ui.scen.delete': 'Delete',
+      'ui.scen.deleteConfirm': 'Delete this run? The record of this world will disappear.',
+      'ui.scen.newRun': 'New run',
+      'ui.scen.failed': 'Failed',
+      'ui.scen.retryBuild': 'Build again',
+      'ui.scen.errorNoNet': 'No connection to Pollinations',
+      'ui.scen.errorNoNetText': 'The narrator builds the new world through your Pollinations account. Check the internet and the sign-in with the button in the header; the form is saved — no need to fill it again.',
+      'ui.scen.errorNoServer': 'The server does not answer',
+      'ui.scen.errorNoServerText': 'The narrator builds the new world: start.cmd and a key are needed. The form is saved — no need to fill it again.',
+      'ui.scen.errorBadWorld': 'The world came back with errors',
+      'ui.scen.errorNeedKey': 'A Pollinations key is needed for a new scenario',
+      'ui.scen.errorNeedKeyWeb': 'The form is saved in this tab. Connect a Pollinations account with the button in the header; the ready-made world starts without sign-in too.',
+      'ui.scen.errorNeedKeyLocal': 'The form is saved in this tab. The key is pasted in the settings; the ready-made world starts without it too.',
+      'ui.scen.errorNotBuilt': 'The world was not built',
+      'ui.scen.errorEdit': 'The edit failed the check',
+      'ui.scen.editAccepted': 'Edit accepted',
+      'ui.scen.presetFailed': 'The ready-made world did not open',
+      'ui.scen.startedPreset': 'The river cloth town — the record has begun',
+      'ui.scen.startedWorld': 'The world “{title}” — the record has begun',
+      'ui.scen.worldNotStarted': 'The world did not start',
+      'ui.scen.storageRejected': 'the storage did not accept the world',
+      'ui.scen.runNotOpened': 'The run did not open',
+      'ui.scen.runNoState': 'its state was not found',
+      'ui.scen.runOpened': 'The run is open',
+      'ui.scen.checkSilent': 'the world check said nothing',
+      'ui.scen.settings': 'Settings',
+      'ui.scen.unknownWorld': 'new'
+    },
+    ru: {
+      'ui.act.placeholder': 'Что вы делаете?',
+      'ui.scen.title': 'Сценарий',
+      'ui.scen.later': 'Позже',
+      'ui.scen.close': 'Закрыть',
+      'ui.scen.leadForm': 'Мир собирается один раз: время, место, порядок, люди, начало. Пустое поле значит «решай сам».',
+      'ui.scen.world': 'Мир',
+      'ui.scen.epoch': 'Эпоха и время',
+      'ui.scen.epochHelp': 'например: конец XIV века, торговый город у большой реки',
+      'ui.scen.place': 'Место',
+      'ui.scen.placeHelp': 'провинциальный порт на реке, горный монастырь, степная застава',
+      'ui.scen.season': 'Сезон',
+      'ui.scen.seasonAny': 'решай сам',
+      'ui.scen.seasonSpring': 'весна',
+      'ui.scen.seasonSummer': 'лето',
+      'ui.scen.seasonAutumn': 'осень',
+      'ui.scen.seasonWinter': 'зима',
+      'ui.scen.tone': 'Тон',
+      'ui.scen.toneHelp': 'жёсткое выживание, тёплая сказка, сухой протокол',
+      'ui.scen.order': 'Кто здесь правит',
+      'ui.scen.orderHelp': 'совет цехов, налоги тяжёлые',
+      'ui.scen.names': 'Имена и говор',
+      'ui.scen.namesHelp': 'короткие ремесленные имена, говор с шипящими',
+      'ui.scen.hero': 'Герой',
+      'ui.scen.heroName': 'Имя',
+      'ui.scen.heroNameHelp': 'в игре герой всё равно «Вы»',
+      'ui.scen.heroAge': 'Возраст',
+      'ui.scen.heroOrigin': 'Откуда',
+      'ui.scen.heroOriginHelp': 'откуда герой пришёл в этот мир',
+      'ui.scen.heroTrade': 'Ремесло',
+      'ui.scen.heroTradeHelp': 'плотник, умеет считать',
+      'ui.scen.heroMoney': 'Деньги на старте',
+      'ui.scen.heroMoneyHelp': 'денье, 0–200',
+      'ui.scen.heroDefault': 'Вы',
+      'ui.scen.begin': 'Начало',
+      'ui.scen.situation': 'С чего начинается',
+      'ui.scen.situationHelp': 'просыпаюсь один на пристани, денег нет, вокруг чужие',
+      'ui.scen.brief': 'Свободное описание',
+      'ui.scen.briefHelp': 'всё, что важно рассказать о мире: до 1200 символов',
+      'ui.scen.back': 'Назад',
+      'ui.scen.build': 'Собрать мир',
+      'ui.scen.buildNote': 'Новый мир собирает рассказчик, для этого нужен ключ и start.cmd. Готовый мир и прохождения создаются в браузере и без ключа.',
+      'ui.scen.waiting': 'Рассказчик собирает мир',
+      'ui.scen.waitNote': 'Один заход модели: места, люди, цены, слухи, начало. Обычно меньше минуты.',
+      'ui.scen.cancel': 'Отменить',
+      'ui.scen.cancelled': 'Сборка отменена — анкета на месте',
+      'ui.scen.previewNew': 'новый мир',
+      'ui.scen.newWorldTitle': 'Новый мир',
+      'ui.scen.previewEdit': 'правка',
+      'ui.scen.titleLabel': 'Название мира',
+      'ui.scen.places': 'Места',
+      'ui.scen.people': 'Люди',
+      'ui.scen.prices': 'Цены',
+      'ui.scen.priceBread': 'хлеб',
+      'ui.scen.priceAle': 'эль',
+      'ui.scen.priceCloth': 'сукно',
+      'ui.scen.noPrices': 'не заданы',
+      'ui.scen.start': 'Старт',
+      'ui.scen.startPlace': 'Стартовое место',
+      'ui.scen.startHour': 'Час начала',
+      'ui.scen.day': 'день {n}',
+      'ui.scen.notSet': 'не задано',
+      'ui.scen.intro': 'Интро',
+      'ui.scen.introNone': 'Интро не задано.',
+      'ui.scen.toneMeta': 'тон: {tone}',
+      'ui.scen.workLabel': 'работа: {name}',
+      'ui.scen.retry': 'Собрать заново',
+      'ui.scen.edit': 'Поправить',
+      'ui.scen.beginBtn': 'Начать',
+      'ui.scen.editCancel': 'Отмена',
+      'ui.scen.editSave': 'Сохранить правку',
+      'ui.scen.editNote': 'Правка проверяется тем же валидатором, что и на сервере: названия мест и людей должны остаться разными и осмысленными.',
+      'ui.scen.noPlaces': 'нет мест',
+      'ui.scen.noPeople': 'нет людей',
+      'ui.scen.startCardLead': 'Каждый сценарий — отдельная жизнь: свой мир, свой герой, своя запись. Время и названия остаются здесь, в прозе их не произносят.',
+      'ui.scen.presetKind': 'готовый мир',
+      'ui.scen.presetTitle': 'Речной суконный город',
+      'ui.scen.presetText': 'Канон игры: пристань, суконный двор, рынок. Без рассказачика и без ключа — можно играть сразу.',
+      'ui.scen.presetGo': 'играть в каноне',
+      'ui.scen.newKind': 'свой сценарий',
+      'ui.scen.newTitle': 'Собрать мир',
+      'ui.scen.newText': 'Анкета: время, место, порядок, герой, начало. Рассказчик один раз соберёт таблицы мира.',
+      'ui.scen.newGo': 'заполнить анкету',
+      'ui.scen.worlds': 'Мои прохождения',
+      'ui.scen.draftSaved': 'черновик анкеты сохранён',
+      'ui.scen.worldsLead': 'Прохождений может быть несколько: у каждого свой мир и своя запись. «Идёт» — тот мир, что открыт в игре.',
+      'ui.scen.noWorlds': 'Прохождений пока нет. Создайте первое — готовый мир или анкету.',
+      'ui.scen.current': 'идёт',
+      'ui.scen.continue': 'Продолжить',
+      'ui.scen.delete': 'Удалить',
+      'ui.scen.deleteConfirm': 'Удалить это прохождение? Запись этого мира пропадёт.',
+      'ui.scen.newRun': 'Новое прохождение',
+      'ui.scen.failed': 'Не вышло',
+      'ui.scen.retryBuild': 'Собрать ещё раз',
+      'ui.scen.errorNoNet': 'Нет связи с Pollinations',
+      'ui.scen.errorNoNetText': 'Новый мир собирает рассказчик через ваш аккаунт Pollinations. Проверьте интернет и вход кнопкой в шапке; анкета сохранена — заполнять заново не нужно.',
+      'ui.scen.errorNoServer': 'Сервер не отвечает',
+      'ui.scen.errorNoServerText': 'Новый мир собирает рассказчик: нужен start.cmd и ключ. Анкета сохранена — заполнять заново не нужно.',
+      'ui.scen.errorBadWorld': 'Мир вернулся с ошибками',
+      'ui.scen.errorNeedKey': 'Для нового сценария нужен ключ Pollinations',
+      'ui.scen.errorNeedKeyWeb': 'Анкета сохранена в этой вкладке. Подключите аккаунт Pollinations кнопкой в шапке; готовый мир запускается и без входа.',
+      'ui.scen.errorNeedKeyLocal': 'Анкета сохранена в этой вкладке. Ключ вставляется в настройках; готовый мир запускается и без него.',
+      'ui.scen.errorNotBuilt': 'Мир не собрался',
+      'ui.scen.errorEdit': 'Правка не прошла проверку',
+      'ui.scen.editAccepted': 'Правка принята',
+      'ui.scen.presetFailed': 'Готовый мир не открылся',
+      'ui.scen.startedPreset': 'Речной суконный город — запись начата',
+      'ui.scen.startedWorld': 'Мир «{title}» — запись начата',
+      'ui.scen.worldNotStarted': 'Мир не начался',
+      'ui.scen.storageRejected': 'хранилище не приняло мир',
+      'ui.scen.runNotOpened': 'Прохождение не открылось',
+      'ui.scen.runNoState': 'его состояние не нашлось',
+      'ui.scen.runOpened': 'Прохождение открыто',
+      'ui.scen.checkSilent': 'проверка мира промолчала',
+      'ui.scen.settings': 'Настройки',
+      'ui.scen.unknownWorld': 'новый'
+    }
+  });
+
+  const T = (key, vars) => I18N.t(key, vars);
+  const otherLang = () => (I18N.lang() === 'ru' ? 'en' : 'ru');
+  const nameOfLang = code => T(code === 'ru' ? 'ui.lang.nameRu' : 'ui.lang.nameEn');
+  const wordOfLang = code => T(code === 'ru' ? 'ui.lang.wordRu' : 'ui.lang.wordEn');
+  const dateLocale = () => (I18N.lang() === 'ru' ? 'ru-RU' : 'en-GB');
+
+  // Название предмета по стабильному id: так смена языка работает и для старых
+  // сейвов (02.db.js регистрирует db.inv.<id>.name/note, RU — прежние строки).
+  function invField(item, field) {
+    if (!item) return '';
+    if (item.id) {
+      const key = 'db.inv.' + item.id + '.' + field;
+      if (I18N.has(key)) return T(key);
+    }
+    return item[field] || '';
+  }
 
   // Веб-альфа (08.web.js): запросы идут прямо в Pollinations через BYOP-виджет.
   // Без входа в этой вкладке игра честно остаётся офлайн: говорит движок.
@@ -18,21 +685,16 @@ const UI = (() => {
   /* ---------------- Индикатор сохранения ----------------
      Показываем только то, что действительно знаем: «на сервере» — лишь после
      ответа сервера; без сервера честно говорим, что мир живёт в браузере. */
-  const SAVE_TEXT = {
-    local: ['в браузере', 'Сохранено в этом браузере.'],
-    pending: ['отправляю…', 'Отправляю состояние мира на сервер.'],
-    synced: ['на сервере', 'Сервер подтвердил запись мира в project/memory.'],
-    error: ['ошибка записи', 'Сервер ответил ошибкой: состояние сохранено только в этом браузере.'],
-    offline: ['без сервера', 'Сервер недоступен: мир хранится только в этом браузере.']
-  };
+  const SAVE_STATES = ['local', 'pending', 'synced', 'error', 'offline'];
 
   function setSave(kind) {
     const el = $('saveState');
     if (!el) return;
-    const it = SAVE_TEXT[kind] || SAVE_TEXT.local;
-    el.setAttribute('data-state', kind);
-    el.textContent = it[0];
-    el.title = it[1];
+    lastSaveKind = SAVE_STATES.indexOf(kind) >= 0 ? kind : 'local';
+    const key = 'ui.save.' + lastSaveKind;
+    el.setAttribute('data-state', lastSaveKind);
+    el.textContent = T(key);
+    el.title = T(key + 'Title');
   }
 
   function esc(s) {
@@ -60,7 +722,7 @@ const UI = (() => {
     const x = document.createElement('button');
     x.type = 'button';
     x.className = 'toast-x';
-    x.setAttribute('aria-label', 'Закрыть уведомление');
+    x.setAttribute('aria-label', T('ui.toast.close'));
     x.textContent = '×';
     let closed = false;
     const hide = () => {
@@ -89,27 +751,27 @@ const UI = (() => {
   }
 
   function entryHTML(e) {
-    const stamp = '<div class="stamp"><b>д.' + e.day + '</b>' + String(e.hour).padStart(2, '0') + ':' + String(e.minute || 0).padStart(2, '0') + '</div>';
+    const stamp = '<div class="stamp"><b>' + T('ui.chronicle.dayStamp', { n: e.day }) + '</b>' + String(e.hour).padStart(2, '0') + ':' + String(e.minute || 0).padStart(2, '0') + '</div>';
     const paras = (e.paras || []).map(p => {
       const m = /^\*(.+)\*$/.exec(p);
       return m ? '<p class="state">' + esc(m[1]) + '</p>' : '<p>' + esc(p) + '</p>';
     }).join('');
     let why = '';
     if (e.breakdown && e.breakdown.length) {
-      why = '<details class="why"><summary>почему так вышло</summary><ul>' +
+      why = '<details class="why"><summary>' + T('ui.entry.why') + '</summary><ul>' +
         e.breakdown.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul></details>';
     }
     const act = e.action
-      ? '<p class="act"><span>Вы</span> ' + esc(e.action) + '</p>'
+      ? '<p class="act"><span>' + T('ui.entry.you') + '</span> ' + esc(e.action) + '</p>'
       : '';
     const frame = e.image
       ? '<figure class="frame"><div class="frame-box"><img alt="" src="' + mediaURL(e.image) + '">' +
-        '<span class="frame-note">проявляется…</span></div>' +
+        '<span class="frame-note">' + T('ui.entry.developing') + '</span></div>' +
         '<figcaption><span>' + esc(e.caption || '') + '</span>' +
-        '<button class="linkish" type="button" data-retake="' + esc(e.image) + '">переснять</button></figcaption></figure>'
+        '<button class="linkish" type="button" data-retake="' + esc(e.image) + '">' + T('ui.entry.retake') + '</button></figcaption></figure>'
       : '';
     const sign = e.source
-      ? '<div class="sign ' + e.source + '">' + (e.source === 'model' ? 'рассказчик' : 'движок') + (e.late ? ' · позже' : '') + '</div>'
+      ? '<div class="sign ' + e.source + '">' + (e.source === 'model' ? T('ui.entry.narrator') : T('ui.entry.engine')) + (e.late ? T('ui.entry.late') : '') + '</div>'
       : '';
     return '<article class="entry ' + (e.kind || '') + '">' + stamp + act + paras + frame + why + sign + '</article>';
   }
@@ -125,7 +787,7 @@ const UI = (() => {
     const box = $('chronicle');
     const log = S().log;
     if (!log.length) {
-      box.innerHTML = '<div class="empty-state"><strong>Пока пусто</strong>Мир ещё не сказал ни слова. Введите первое действие внизу.</div>';
+      box.innerHTML = '<div class="empty-state"><strong>' + T('ui.chronicle.emptyStrong') + '</strong>' + T('ui.chronicle.empty') + '</div>';
       return;
     }
     box.innerHTML = log.map(entryHTML).join('');
@@ -141,7 +803,7 @@ const UI = (() => {
         box.classList.add('failed');
         const n = box.querySelector('.frame-note');
         if (n) {
-          n.textContent = 'кадр не открылся';
+          n.textContent = T('ui.entry.frameFailed');
           n.title = img.getAttribute('src') || '';
         }
       });
@@ -152,7 +814,7 @@ const UI = (() => {
   }
 
   async function retake(image) {
-    const note = prompt('Что изменить в кадре? Можно оставить пустым.', '');
+    const note = prompt(T('ui.retake.prompt'), '');
     if (note === null) return;
     try {
       const r = await fetch('/api/retake', {
@@ -160,7 +822,7 @@ const UI = (() => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ image: image, note: note })
       });
-      if (!r.ok) throw new Error('сервер ' + r.status);
+      if (!r.ok) throw new Error(T('ui.err.server', { n: r.status }));
       const j = await r.json().catch(() => ({}));
       if (j && j.image) {
         const entry = S().log.find(x => x.image === image);
@@ -170,12 +832,12 @@ const UI = (() => {
           DB.save();
         }
         renderChronicle();
-        toast('Кадр переснят');
+        toast(T('ui.retake.done'));
       } else {
-        toast('Попросил переснять — кадр придёт со следующим пингом');
+        toast(T('ui.retake.queued'));
       }
     } catch (e) {
-      toast(webMode() ? 'Переснять не вышло: проверьте вход через Pollinations' : 'Переснять можно только через start.cmd', 'err');
+      toast(webMode() ? T('ui.retake.failWeb') : T('ui.retake.failLocal'), 'err');
     }
   }
 
@@ -191,7 +853,7 @@ const UI = (() => {
   function renderClock() {
     $('clock').textContent = ENG.clockLabel();
     const w = S().world.weather;
-    const word = w === 'storm' ? 'гроза' : w === 'cloud' ? 'облачно' : 'ясно';
+    const word = w === 'storm' ? T('ui.weather.storm') : w === 'cloud' ? T('ui.weather.cloud') : T('ui.weather.clear');
     $('weather').textContent = word + ', ' + Math.round(S().world.temp) + '°';
     $('modeChip').textContent = ENG.modeLabel();
   }
@@ -199,8 +861,8 @@ const UI = (() => {
   function renderNeeds() {
     const n = S().hero.needs;
     const rows = [
-      ['Сыт', 'hunger'], ['Пит', 'thirst'], ['Отдохнул', 'fatigue'],
-      ['Здоров', 'health'], ['Согрет', 'warmth'], ['Духом', 'mood']
+      [T('ui.need.hunger'), 'hunger'], [T('ui.need.thirst'), 'thirst'], [T('ui.need.fatigue'), 'fatigue'],
+      [T('ui.need.health'), 'health'], [T('ui.need.warmth'), 'warmth'], [T('ui.need.mood'), 'mood']
     ];
     $('needs').innerHTML = rows.map(([lab, key]) => {
       const v = Math.round(n[key]);
@@ -209,14 +871,18 @@ const UI = (() => {
         '<div class="track"><div class="fill' + warn + '" style="width:' + Math.max(0, Math.min(100, v)) + '%"></div></div></div>';
     }).join('');
     const conds = S().hero.conditions.concat(S().hero.wounds.map(w => w.name));
-    $('conditionHint').textContent = conds.length ? 'Состояния: ' + conds.join(', ') : 'Ничего не болит. Пока.';
+    $('conditionHint').textContent = conds.length ? T('ui.conditions.prefix') + conds.join(', ') : T('ui.conditions.none');
   }
 
   function renderInv() {
     const inv = S().hero.inv;
     $('inv').innerHTML = inv.length
-      ? inv.map(i => '<li><span>' + esc(i.name) + (i.note ? ' <em>' + esc(i.note) + '</em>' : '') + '</span><span class="n">' + i.qty + '</span></li>').join('')
-      : '<li><span class="empty">Пусто</span></li>';
+      ? inv.map(i => {
+          const name = esc(invField(i, 'name'));
+          const note = invField(i, 'note');
+          return '<li><span>' + name + (note ? ' <em>' + esc(note) + '</em>' : '') + '</span><span class="n">' + i.qty + '</span></li>';
+        }).join('')
+      : '<li><span class="empty">' + T('ui.inv.empty') + '</span></li>';
     $('money').textContent = Math.round(S().hero.money.deniers);
   }
 
@@ -227,9 +893,9 @@ const UI = (() => {
       '<div class="k-block"><div class="k-lab">' + lab + '</div>' +
       (arr.length ? arr.map(x => esc(x)).join('<br>') : '<span class="empty">' + empty + '</span>') + '</div>';
     $('know').innerHTML =
-      block('Слова', k.words, 'ни одного') +
-      block('Люди', met.map(p => p.name + ' — ' + p.role), 'никого') +
-      block('Услышано', k.rumors.slice(0, 3), 'ничего');
+      block(T('ui.know.words'), k.words, T('ui.know.noWords')) +
+      block(T('ui.know.people'), met.map(p => p.name + ' — ' + p.role), T('ui.know.noPeople')) +
+      block(T('ui.know.rumors'), k.rumors.slice(0, 3), T('ui.know.noRumors'));
   }
 
   function renderPanel() {
@@ -239,21 +905,21 @@ const UI = (() => {
     let html = '';
 
     if (st.dead) {
-      panel.innerHTML = '<div class="panel-head"><h2>Запись окончена</h2></div>' +
-        '<p class="note" style="color:#c4735d">Тело не выдержало. Так заканчиваются такие истории чаще, чем хочется: без злодея, без подвига — просто вода кончилась раньше, чем вы дошли до неё.</p>' +
-        '<div class="panel-actions"><button class="chip" data-act="snapshots">Вернуться к снимку</button>' +
-        '<button class="chip" data-act="restart">Начать заново</button></div>';
+      panel.innerHTML = '<div class="panel-head"><h2>' + T('ui.panel.deadTitle') + '</h2></div>' +
+        '<p class="note" style="color:#c4735d">' + T('ui.panel.deadText') + '</p>' +
+        '<div class="panel-actions"><button class="chip" data-act="snapshots">' + T('ui.panel.snapshot') + '</button>' +
+        '<button class="chip" data-act="restart">' + T('ui.panel.restart') + '</button></div>';
       panel.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
         if (b.getAttribute('data-act') === 'restart') {
-          if (!confirm('Начать новую запись? Текущая будет стёрта.')) return;
+          if (!confirm(T('ui.panel.restartConfirm'))) return;
           DB.reset(); seedIntro(); renderAll(); renderChronicle(); return;
         }
-        openModal('Снимки', snapshotsHTML());
+        openModal('snapshots', snapshotsHTML());
         bindSnapshots();
       }));
       $('action').disabled = true;
       $('send').disabled = true;
-      $('action').placeholder = 'Запись окончена';
+      $('action').placeholder = T('ui.panel.ended');
       return;
     }
 
@@ -262,79 +928,79 @@ const UI = (() => {
       const t = MODES.TYPES[b.type];
       const base = st.world.prices[t.out] || t.basePrice;
       const demand = Math.round(t.demand * Math.max(0.25, Math.min(1.7, 1 / Math.pow(b.price / base, 1.6))) * (st.world.marketDay ? 1.5 : 1));
-      html += '<div class="panel-head"><h2>Производство</h2><span class="small">' + esc(b.name) + '</span></div>';
-      html += '<div class="badge">смена считается на закате</div>';
+      html += '<div class="panel-head"><h2>' + T('ui.prod.title') + '</h2><span class="small">' + esc(b.name) + '</span></div>';
+      html += '<div class="badge">' + T('ui.prod.shift') + '</div>';
       html += '<div class="kv">' +
-        '<span>Работников</span><b>' + b.workers + '</b>' +
-        '<span>Цена за штуку</span><b>' + b.price + '</b>' +
-        '<span>Спрос в день</span><b>' + demand + '</b>' +
-        '<span>Касса</span><b>' + Math.round(b.cash) + '</b>' +
-        '<span>Склад</span><b>' + Object.keys(b.stock).filter(k => b.stock[k] > 0).map(k => k + ': ' + Math.round(b.stock[k])).join(', ') || 'пусто' + '</b>' +
+        '<span>' + T('ui.prod.workers') + '</span><b>' + b.workers + '</b>' +
+        '<span>' + T('ui.prod.price') + '</span><b>' + b.price + '</b>' +
+        '<span>' + T('ui.prod.demand') + '</span><b>' + demand + '</b>' +
+        '<span>' + T('ui.prod.cash') + '</span><b>' + Math.round(b.cash) + '</b>' +
+        '<span>' + T('ui.prod.stock') + '</span><b>' + Object.keys(b.stock).filter(k => b.stock[k] > 0).map(k => k + ': ' + Math.round(b.stock[k])).join(', ') || T('ui.prod.stockEmpty') + '</b>' +
         '</div>';
       html += '<div class="panel-actions">' +
-        '<button class="chip" data-cmd="закупить 4">Закупить сырьё</button>' +
-        '<button class="chip" data-cmd="произвести">Произвести</button>' +
-        '<button class="chip" data-cmd="нанять работника">Нанять</button>' +
-        '<button class="chip" data-cmd="цена ' + (b.price + 0.5) + '">Поднять цену</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.prod.buy')) + '">' + T('ui.prod.buy') + '</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.prod.make')) + '">' + T('ui.prod.make') + '</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.prod.hire')) + '">' + T('ui.prod.hire') + '</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.prod.price', { n: b.price + 0.5 })) + '">' + T('ui.prod.raise') + '</button>' +
         '</div>';
       if (b.ledger.length) {
-        html += '<table class="ledger"><thead><tr><th>День</th><th>Сделано</th><th>Продано</th><th class="n">Касса</th></tr></thead><tbody>' +
+        html += '<table class="ledger"><thead><tr><th>' + T('ui.prod.day') + '</th><th>' + T('ui.prod.made') + '</th><th>' + T('ui.prod.sold') + '</th><th class="n">' + T('ui.prod.cash') + '</th></tr></thead><tbody>' +
           b.ledger.slice(0, 6).map(l => '<tr><td>' + l.day + '</td><td>' + l.made + '</td><td>' + l.sold + '</td><td class="n ' + (l.cash >= 0 ? 'pos' : 'neg') + '">' + Math.round(l.cash) + '</td></tr>').join('') +
           '</tbody></table>';
       } else {
-        html += '<p class="note">Первая смена ещё не закрыта. Деньги считаются на закате: сырьё, порча, плата работнику, аренда.</p>';
+        html += '<p class="note">' + T('ui.prod.firstShift') + '</p>';
       }
-      if (b.warnDebt) html += '<p class="note" style="color:#c4735d">Касса в минусе: платить нечем, работник ворчит.</p>';
+      if (b.warnDebt) html += '<p class="note" style="color:#c4735d">' + T('ui.prod.debt') + '</p>';
     } else if (st.realm) {
       const r = st.realm;
-      html += '<div class="panel-head"><h2>Государство</h2><span class="small">месяц ' + r.month + '</span></div>';
+      html += '<div class="panel-head"><h2>' + T('ui.realm.title') + '</h2><span class="small">' + T('ui.realm.month', { n: r.month }) + '</span></div>';
       html += '<div class="kv">' +
-        '<span>Казна</span><b>' + Math.round(r.treasury) + '</b>' +
-        '<span>Налог</span><b>' + r.taxRate + '%</b>' +
-        '<span>Смута</span><b>' + Math.round(r.unrest) + '</b>' +
-        '<span>Легитимность</span><b>' + Math.round(r.legitimacy) + '</b>' +
-        '<span>Войско</span><b>' + r.army + '</b>' +
+        '<span>' + T('ui.realm.treasury') + '</span><b>' + Math.round(r.treasury) + '</b>' +
+        '<span>' + T('ui.realm.tax') + '</span><b>' + r.taxRate + '%</b>' +
+        '<span>' + T('ui.realm.unrest') + '</span><b>' + Math.round(r.unrest) + '</b>' +
+        '<span>' + T('ui.realm.legitimacy') + '</span><b>' + Math.round(r.legitimacy) + '</b>' +
+        '<span>' + T('ui.realm.army') + '</span><b>' + r.army + '</b>' +
         '</div>';
       if (r.lastMonth) {
-        html += '<p class="note">За месяц: +' + r.lastMonth.income + ' сборов, −' + r.lastMonth.upkeep + ' содержания.</p>';
+        html += '<p class="note">' + T('ui.realm.lastMonth', { income: r.lastMonth.income, upkeep: r.lastMonth.upkeep }) + '</p>';
       }
-      html += '<table class="ledger"><thead><tr><th>Земля</th><th>Люди</th><th>Смута</th><th class="n">Гарнизон</th></tr></thead><tbody>' +
+      html += '<table class="ledger"><thead><tr><th>' + T('ui.realm.land') + '</th><th>' + T('ui.realm.people') + '</th><th>' + T('ui.realm.unrest') + '</th><th class="n">' + T('ui.realm.garrison') + '</th></tr></thead><tbody>' +
         r.provinces.map(p => '<tr><td>' + esc(p.name) + '</td><td>' + p.pop + '</td><td>' + Math.round(p.unrest) + '</td><td class="n">' + p.garrison + '</td></tr>').join('') +
         '</tbody></table>';
       html += '<div class="panel-actions">' +
-        '<button class="chip" data-cmd="налог 15">Налог 15%</button>' +
-        '<button class="chip" data-cmd="набрать 100 воинов">Набрать воинов</button>' +
-        '<button class="chip" data-cmd="дорога в Остии">Дорога</button>' +
-        '<button class="chip" data-cmd="поход">Поход</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.realm.tax')) + '">' + T('ui.realm.tax15') + '</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.realm.recruit')) + '">' + T('ui.realm.recruit') + '</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.realm.road')) + '">' + T('ui.realm.road') + '</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.realm.campaign')) + '">' + T('ui.realm.campaign') + '</button>' +
         '</div>';
     } else if (mode === 'trade') {
       const p = st.world.prices;
-      html += '<div class="panel-head"><h2>Оборот</h2><span class="small">рынок</span></div>';
-      html += '<div class="kv"><span>Кошель</span><b>' + Math.round(st.hero.money.deniers) + '</b><span>День</span><b>' + st.clock.day + '</b></div>';
-      html += '<table class="ledger"><thead><tr><th>Товар</th><th class="n">Цена</th></tr></thead><tbody>' +
-        '<tr><td>Хлеб</td><td class="n">' + p.bread.toFixed(1) + '</td></tr>' +
-        '<tr><td>Похлёбка</td><td class="n">' + (p.stew || 2) + '</td></tr>' +
-        '<tr><td>Вино, кружка</td><td class="n">' + (p.wine_cup || 2) + '</td></tr>' +
-        '<tr><td>Ночлег</td><td class="n">' + (p.lodging || 3) + '</td></tr>' +
+      html += '<div class="panel-head"><h2>' + T('ui.trade.title') + '</h2><span class="small">' + T('ui.trade.market') + '</span></div>';
+      html += '<div class="kv"><span>' + T('ui.trade.purse') + '</span><b>' + Math.round(st.hero.money.deniers) + '</b><span>' + T('ui.trade.day') + '</span><b>' + st.clock.day + '</b></div>';
+      html += '<table class="ledger"><thead><tr><th>' + T('ui.trade.good') + '</th><th class="n">' + T('ui.trade.price') + '</th></tr></thead><tbody>' +
+        '<tr><td>' + T('ui.trade.bread') + '</td><td class="n">' + p.bread.toFixed(1) + '</td></tr>' +
+        '<tr><td>' + T('ui.trade.stew') + '</td><td class="n">' + (p.stew || 2) + '</td></tr>' +
+        '<tr><td>' + T('ui.trade.wine') + '</td><td class="n">' + (p.wine_cup || 2) + '</td></tr>' +
+        '<tr><td>' + T('ui.trade.lodging') + '</td><td class="n">' + (p.lodging || 3) + '</td></tr>' +
         '</tbody></table>';
-      html += '<p class="note">Денег хватает, чтобы не думать только о еде. Пора открывать дело: пекарню или мастерскую.</p>';
-      html += '<div class="panel-actions"><button class="chip" data-cmd="открыть пекарню">Открыть пекарню</button><button class="chip" data-cmd="открыть мастерскую сетей">Мастерская</button></div>';
+      html += '<p class="note">' + T('ui.trade.note') + '</p>';
+      html += '<div class="panel-actions"><button class="chip" data-cmd="' + esc(T('ui.cmd.trade.bakery')) + '">' + T('ui.trade.openBakery') + '</button><button class="chip" data-cmd="' + esc(T('ui.cmd.trade.workshop')) + '">' + T('ui.trade.openWorkshop') + '</button></div>';
     } else {
-      html += '<div class="panel-head"><h2>Выживание</h2><span class="small">день ' + st.clock.day + '</span></div>';
-      html += '<p class="note">Пока считается только одно: дожить до следующего дня. Работа на пристани, вода, еда, место, где лечь.</p>';
-      html += '<div class="kv"><span>Голод</span><b>' + Math.round(100 - st.hero.needs.hunger) + '</b><span>Жажда</span><b>' + Math.round(100 - st.hero.needs.thirst) + '</b></div>';
+      html += '<div class="panel-head"><h2>' + T('ui.survival.title') + '</h2><span class="small">' + T('ui.survival.day', { n: st.clock.day }) + '</span></div>';
+      html += '<p class="note">' + T('ui.survival.note1') + '</p>';
+      html += '<div class="kv"><span>' + T('ui.survival.hunger') + '</span><b>' + Math.round(100 - st.hero.needs.hunger) + '</b><span>' + T('ui.survival.thirst') + '</span><b>' + Math.round(100 - st.hero.needs.thirst) + '</b></div>';
       html += '<div class="panel-actions">' +
-        '<button class="chip" data-cmd="идти на пристань и просить работу">Искать работу</button>' +
-        '<button class="chip" data-cmd="найти воду и напиться">Вода</button>' +
-        '<button class="chip" data-cmd="идти в таверну и поесть">Еда</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.survival.work')) + '">' + T('ui.survival.work') + '</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.survival.water')) + '">' + T('ui.survival.water') + '</button>' +
+        '<button class="chip" data-cmd="' + esc(T('ui.cmd.survival.food')) + '">' + T('ui.survival.food') + '</button>' +
         '</div>';
-      html += '<p class="note">Каждое действие съедает время. Чем дольше вы без еды и воды, тем хуже идут дела.</p>';
+      html += '<p class="note">' + T('ui.survival.note2') + '</p>';
     }
 
     // новости дня — общие для всех режимов
     const news = st.world.news.slice(0, 2);
     if (news.length) {
-      html += '<div class="panel-head" style="margin-top:18px"><h2>На улице говорят</h2></div>' +
+      html += '<div class="panel-head" style="margin-top:18px"><h2>' + T('ui.news.title') + '</h2></div>' +
         news.map(n => '<p class="note">— ' + esc(n.text) + '</p>').join('');
     }
     panel.innerHTML = html;
@@ -346,21 +1012,21 @@ const UI = (() => {
   function renderChips() {
     const st = S();
     const base = [
-      'осмотреться', 'сказать ему несколько слов', 'отступить к воде'
+      T('ui.chip.look'), T('ui.chip.say'), T('ui.chip.back')
     ];
     const byPlace = {
-      wharf: ['просить работу у артельщика', 'заговорить с грузчиком'],
-      clothhall: ['заговорить с маклером', 'посмотреть на сукно'],
-      market: ['купить хлеба', 'спросить торговку о ценах'],
-      tavern: ['заказать похлёбку', 'спросить хозяйку о ночлеге'],
-      weavers: ['просить работу у ткача', 'посмотреть на станок'],
-      fullers: ['наняться крутить колесо', 'спросить про воду'],
-      dyeworks: ['наняться в красильню', 'спросить про краску'],
-      gates: ['спросить у стражника дорогу', 'пройти за ворота'],
-      belfry: ['посмотреть на ратушу', 'заговорить с советником'],
-      church: ['заговорить с монахом', 'попросить хлеба'],
-      begijnhof: ['попросить воды', 'спросить о ночлеге'],
-      country: ['идти по дороге', 'осмотреться на поле']
+      wharf: [T('ui.chip.wharf.work'), T('ui.chip.wharf.talk')],
+      clothhall: [T('ui.chip.clothhall.talk'), T('ui.chip.clothhall.look')],
+      market: [T('ui.chip.market.buy'), T('ui.chip.market.prices')],
+      tavern: [T('ui.chip.tavern.order'), T('ui.chip.tavern.lodging')],
+      weavers: [T('ui.chip.weavers.work'), T('ui.chip.weavers.look')],
+      fullers: [T('ui.chip.fullers.hire'), T('ui.chip.fullers.water')],
+      dyeworks: [T('ui.chip.dyeworks.hire'), T('ui.chip.dyeworks.dye')],
+      gates: [T('ui.chip.gates.directions'), T('ui.chip.gates.pass')],
+      belfry: [T('ui.chip.belfry.look'), T('ui.chip.belfry.talk')],
+      church: [T('ui.chip.church.talk'), T('ui.chip.church.bread')],
+      begijnhof: [T('ui.chip.begijnhof.water'), T('ui.chip.begijnhof.lodging')],
+      country: [T('ui.chip.country.road'), T('ui.chip.country.look')]
     };
     const extra = byPlace[st.place] || [];
     const chips = extra.concat(base).slice(0, 5);
@@ -379,12 +1045,12 @@ const UI = (() => {
     busy = v;
     $('send').disabled = v;
     $('action').disabled = v;
-    $('send').textContent = v ? 'Мир отвечает' : 'Записать';
+    $('send').textContent = v ? T('ui.send.busy') : T('ui.send.write');
   }
 
   async function submit(text) {
     if (busy) return;
-    if (S().dead) { toast('Запись окончена: начните заново или вернитесь к снимку', 'warn'); return; }
+    if (S().dead) { toast(T('ui.act.over'), 'warn'); return; }
     text = String(text || '').trim();
     if (!text) return;
     setBusy(true);
@@ -404,8 +1070,8 @@ const UI = (() => {
     const pend = document.createElement('article');
     pend.className = 'entry sys';
     pend.id = pendingId;
-    pend.innerHTML = '<div class="stamp"><b>д.' + S().clock.day + '</b>' + String(S().clock.hour).padStart(2, '0') + ':' + String(S().clock.minute).padStart(2, '0') + '</div>' +
-      '<p class="pending">ход у рассказчика<span class="dots"></span> <button class="linkish" type="button" data-cancel>сказать самому</button></p>';
+    pend.innerHTML = '<div class="stamp"><b>' + T('ui.chronicle.dayStamp', { n: S().clock.day }) + '</b>' + String(S().clock.hour).padStart(2, '0') + ':' + String(S().clock.minute).padStart(2, '0') + '</div>' +
+      '<p class="pending">' + T('ui.pending.waiting') + '<span class="dots"></span> <button class="linkish" type="button" data-cancel>' + T('ui.pending.sayMyself') + '</button></p>';
     box.appendChild(pend);
     scrollToEnd();
     const cancelBtn = pend.querySelector('[data-cancel]');
@@ -413,7 +1079,7 @@ const UI = (() => {
       cancelled = true;
       try { ctl.abort(); } catch (e) { /* уже отменено */ }
       const line = pend.querySelector('.pending');
-      if (line) line.textContent = 'говорит движок';
+      if (line) line.textContent = T('ui.pending.engine');
     });
 
     const turnId = 'd' + S().clock.day + '-' + Date.now().toString(36);
@@ -451,7 +1117,7 @@ const UI = (() => {
         }
         if (violations.length) {
           paras = offline.paragraphs;
-          toast('Рассказчик нарушил правила мира — текст заменён движком', 'warn');
+          toast(T('ui.narrate.rules'), 'warn');
         }
       }
     }
@@ -511,7 +1177,7 @@ const UI = (() => {
       S().mem.violations.push({ at: Date.now(), turnId: entry.turnId, issues: check.issues });
       if (S().mem.violations.length > 50) S().mem.violations.shift();
       DB.save();
-      toast('Поздний ответ рассказчика не прошёл проверку — оставлен текст движка', 'warn');
+      toast(T('ui.narrate.lateRules'), 'warn');
       return;
     }
     entry.paras = j.paras;
@@ -559,7 +1225,7 @@ const UI = (() => {
         const j = await r.json();
         if (j && !j.pending && j.paras && j.paras.length) {
           applyReply(entryRef, j);
-          toast('Рассказчик ответил — запись обновлена');
+          toast(T('ui.narrate.lateUpdated'));
           return;
         }
       } catch (e) { return; }
@@ -592,7 +1258,7 @@ const UI = (() => {
       if (rep && !rep.pending && rep.paras && rep.paras.length) {
         last.turnId = info.id;
         applyReply(last, rep);
-        toast('Рассказчик ответил — последняя запись обновлена');
+        toast(T('ui.narrate.lastUpdated'));
       }
     } catch (e) { /* моста нет — молчим */ }
   }
@@ -632,6 +1298,7 @@ const UI = (() => {
     return {
       id,
       at: new Date().toISOString(),
+      lang: I18N.lang(),
       run: st.run || '',
       action: text,
       intent: res.intent,
@@ -656,7 +1323,7 @@ const UI = (() => {
       state: {
         needs: st.hero.needs,
         money: Math.round(st.hero.money.deniers),
-        inv: st.hero.inv.map(i => i.name + ' ×' + i.qty),
+        inv: st.hero.inv.map(i => (invField(i, 'name') || i.name) + ' ×' + i.qty),
         conditions: st.hero.conditions,
         business: st.business ? { name: st.business.name, workers: st.business.workers, price: st.business.price } : null,
         realm: st.realm ? { provinces: st.realm.provinces.length, treasury: Math.round(st.realm.treasury) } : null
@@ -665,7 +1332,7 @@ const UI = (() => {
       wantImage: !!draw,
       frames: !!draw,
       history: st.log.slice(-6).map(e => ({
-        штамп: 'д.' + e.day + ' ' + String(e.hour).padStart(2, '0') + ':' + String(e.minute || 0).padStart(2, '0'),
+        штамп: T('ui.chronicle.dayStamp', { n: e.day }) + ' ' + String(e.hour).padStart(2, '0') + ':' + String(e.minute || 0).padStart(2, '0'),
         вид: e.kind || '',
         текст: (e.paras || []).join(' ')
       }))
@@ -713,9 +1380,9 @@ const UI = (() => {
           try {
             const ir = await postJSON('/api/image', { packet: pk }, 90000, opts.signal);
             if (ir.ok && ir.data.image) { image = ir.data.image; caption = ir.data.caption || null; imageOk = true; }
-            else if (ir.data && ir.data.error) toast('Кадр не вышел: ' + ir.data.error, 'warn');
+            else if (ir.data && ir.data.error) toast(T('ui.narrate.framePrefix') + ir.data.error, 'warn');
           } catch (e) {
-            toast('Кадр не вышел: сервер не ответил', 'warn');
+            toast(T('ui.narrate.frameNoServer'), 'warn');
           }
           if (!imageOk) {
             // Кадра нет — сухой текст остался бы без мира: просим литературный вариант того же хода.
@@ -729,14 +1396,14 @@ const UI = (() => {
         return { paras: paras, image: image, caption: caption, model: r.data.model || null };
       }
       if (r.status !== 404) {
-        const msg = (r.data && r.data.error) || ('сервер ответил ' + r.status);
-        toast('Рассказчик: ' + msg, 'warn');
+        const msg = (r.data && r.data.error) || T('ui.err.server', { n: r.status });
+        toast(T('ui.narrate.prefix') + msg, 'warn');
         return null;   // сервер жив, но модель не ответила — движок не ждём
       }
     } catch (e) {
       if (opts.cancelled && opts.cancelled()) return null;
       if (webMode()) {
-        toast('Рассказчик не ответил — говорит движок', 'warn');
+        toast(T('ui.narrate.noAnswer'), 'warn');
         return null;
       }
       /* сервера нет — пробуем старый мост ниже */
@@ -750,10 +1417,10 @@ const UI = (() => {
         body: JSON.stringify(pk),
         signal: opts.signal
       });
-      if (!r.ok) throw new Error('сервер ' + r.status);
+      if (!r.ok) throw new Error(T('ui.err.server', { n: r.status }));
     } catch (e) {
       if (!bridgeWarned) {
-        toast('Рассказчик не подключён: говорит движок. Нужен start.cmd', 'warn');
+        toast(T('ui.narrate.notConnected'), 'warn');
         bridgeWarned = true;
       }
       return null;
@@ -767,14 +1434,15 @@ const UI = (() => {
         if (j && !j.pending && j.paras && j.paras.length) return j;
       } catch (e) { /* ждём дальше */ }
       const line = pend.querySelector('.pending');
-      if (line && Date.now() - started > 15000) line.firstChild.textContent = 'рассказчик ещё пишет';
+      if (line && Date.now() - started > 15000) line.firstChild.textContent = T('ui.pending.stillWriting');
     }
     return null;
   }
 
   /* ---------------- Модальные окна ---------------- */
-  function openModal(title, html) {
-    $('modalTitle').textContent = title;
+  function openModal(kind, html) {
+    modalKind = kind || 'settings';
+    $('modalTitle').textContent = T('ui.modal.' + modalKind);
     $('modalBody').innerHTML = html;
     $('modal').hidden = false;
     const first = $('modalBody').querySelector('input,button,select,textarea');
@@ -782,6 +1450,7 @@ const UI = (() => {
   }
   function closeModal() {
     $('modal').hidden = true;
+    modalKind = '';
     // Настройки открывались из экрана сценария — возвращаем игрока на экран.
     if (scen.fromSettings) {
       scen.fromSettings = false;
@@ -791,19 +1460,19 @@ const UI = (() => {
 
   function snapshotsHTML() {
     const st = S();
-    if (!st) return '<p class="note">Снимков нет: мир ещё не начат.</p>';
+    if (!st) return '<p class="note">' + T('ui.snap.none') + '</p>';
     return st.snapshots.map((s, i) =>
-      '<div class="snap"><span>' + esc(s.label) + ' <span class="meta">' + new Date(s.at).toLocaleString('ru-RU') + '</span></span>' +
-      '<button class="btn mini" data-restore="' + i + '">Вернуться</button></div>').join('') ||
-      '<p class="note">Снимков нет. Снимок — точка, к которой можно откатиться.</p>';
+      '<div class="snap"><span>' + esc(s.label) + ' <span class="meta">' + new Date(s.at).toLocaleString(dateLocale()) + '</span></span>' +
+      '<button class="btn mini" data-restore="' + i + '">' + T('ui.snap.restore') + '</button></div>').join('') ||
+      '<p class="note">' + T('ui.snap.none2') + '</p>';
   }
 
   function bindSnapshots() {
     document.querySelectorAll('[data-restore]').forEach(b => {
       b.addEventListener('click', () => {
         const i = parseInt(b.getAttribute('data-restore'), 10);
-        if (!confirm('Вернуться к этому снимку? Текущая запись будет заменена.')) return;
-        if (DB.restore(i)) { renderAll(); renderChronicle(); closeModal(); toast('Откатились к снимку'); }
+        if (!confirm(T('ui.snap.confirm'))) return;
+        if (DB.restore(i)) { renderAll(); renderChronicle(); closeModal(); toast(T('ui.snap.done')); }
       });
     });
   }
@@ -811,84 +1480,95 @@ const UI = (() => {
   function settingsHTML() {
     const web = webMode();
     const narratorField = web
-      ? '<div class="field"><label><input type="checkbox" id="bridgeOn" ' + (settings.bridge ? 'checked' : '') + '> Рассказчик и кадры — через Pollinations</label>' +
-        '<span class="help">Вход через Pollinations BYOP: запросы идут прямо из браузера с вашим ключом этой вкладки и тратят ваш баланс Pollen. Числа и смерть всегда считает движок: рассказчик только описывает. Пока аккаунт не подключён или модель молчит — говорит движок, и в записи видно, кто именно.</span></div>'
-      : '<div class="field"><label><input type="checkbox" id="bridgeOn" ' + (settings.bridge ? 'checked' : '') + '> Рассказчик — живой, через мост</label>' +
-        '<span class="help">Ход уходит в turn.json, ответ читается из reply.json. Нужен запуск через start.cmd. Числа и смерть всегда считает движок: рассказчик только описывает. Пока он молчит — говорит движок, и в записи видно, кто именно.</span></div>' +
-        '<div class="field"><label for="bridgeTimeout">Ждать ответа, секунд</label><input id="bridgeTimeout" type="number" min="10" max="180" value="' + settings.timeout + '"></div>';
+      ? '<div class="field"><label><input type="checkbox" id="bridgeOn" ' + (settings.bridge ? 'checked' : '') + '> ' + T('ui.set.bridgeWeb') + '</label>' +
+        '<span class="help">' + T('ui.set.bridgeWebHelp') + '</span></div>'
+      : '<div class="field"><label><input type="checkbox" id="bridgeOn" ' + (settings.bridge ? 'checked' : '') + '> ' + T('ui.set.bridgeLocal') + '</label>' +
+        '<span class="help">' + T('ui.set.bridgeLocalHelp') + '</span></div>' +
+        '<div class="field"><label for="bridgeTimeout">' + T('ui.set.timeout') + '</label><input id="bridgeTimeout" type="number" min="10" max="180" value="' + settings.timeout + '"></div>';
     const keyField = web
-      ? '<div class="field"><label>Аккаунт Pollinations</label><div class="note" id="polStatus">проверяю…</div>' +
-        '<span class="help">Вход — кнопкой в шапке экрана. Ключ выдаёт Pollinations после вашего согласия; он хранится только в этой вкладке (sessionStorage) и тратит ваш баланс Pollen. После закрытия вкладки войдите заново. Без входа игра работает офлайн: рассказчик — движок, кадров нет.</span></div>'
-      : '<div class="field"><label>Ключ Pollinations</label><div class="note" id="polStatus">проверяю…</div>' +
+      ? '<div class="field"><label>' + T('ui.set.account') + '</label><div class="note" id="polStatus">' + T('ui.set.checking') + '</div>' +
+        '<span class="help">' + T('ui.set.accountHelp') + '</span></div>'
+      : '<div class="field"><label>' + T('ui.set.key') + '</label><div class="note" id="polStatus">' + T('ui.set.checking') + '</div>' +
         '<div class="row"><input id="polKey" type="password" placeholder="sk_…" style="flex:1;min-width:160px">' +
-        '<button class="btn" id="polSave" type="button">Сохранить ключ</button>' +
-        '<button class="btn ghost" id="polClear" type="button">Убрать</button></div>' +
-        '<span class="help">Ключ с enter.pollinations.ai/keys. Лежит на сервере в project/pollinations.key и в браузер не возвращается. Без ключа рассказчик работает бесплатно (45 секунд между ответами), кадров нет.</span></div>';
+        '<button class="btn" id="polSave" type="button">' + T('ui.set.saveKey') + '</button>' +
+        '<button class="btn ghost" id="polClear" type="button">' + T('ui.set.removeKey') + '</button></div>' +
+        '<span class="help">' + T('ui.set.keyHelp') + '</span></div>';
     const stateRow = web
-      ? '<div class="row"><button class="btn" id="snapNow" type="button">Сделать снимок</button>' +
-        '<button class="btn ghost" id="exportBtn" type="button">Скачать файл</button>' +
-        '<button class="btn ghost" id="importBtn" type="button">Загрузить состояние</button>' +
+      ? '<div class="row"><button class="btn" id="snapNow" type="button">' + T('ui.set.snapNow') + '</button>' +
+        '<button class="btn ghost" id="exportBtn" type="button">' + T('ui.set.export') + '</button>' +
+        '<button class="btn ghost" id="importBtn" type="button">' + T('ui.set.import') + '</button>' +
         '<input type="file" id="importFile" accept=".json,application/json" hidden></div>' +
-        '<p class="note">Мир и хроника хранятся в localStorage этого браузера и никуда не отправляются, кроме запросов к Pollinations при подключённом аккаунте. «Скачать файл» сохраняет резервную копию.</p>'
-      : '<div class="row"><button class="btn" id="snapNow" type="button">Сделать снимок</button>' +
-        '<button class="btn" id="pushState" type="button">Сохранить state.json</button>' +
-        '<button class="btn ghost" id="exportBtn" type="button">Скачать файл</button>' +
-        '<button class="btn ghost" id="importBtn" type="button">Загрузить состояние</button>' +
+        '<p class="note">' + T('ui.set.webNote') + '</p>'
+      : '<div class="row"><button class="btn" id="snapNow" type="button">' + T('ui.set.snapNow') + '</button>' +
+        '<button class="btn" id="pushState" type="button">' + T('ui.set.pushState') + '</button>' +
+        '<button class="btn ghost" id="exportBtn" type="button">' + T('ui.set.export') + '</button>' +
+        '<button class="btn ghost" id="importBtn" type="button">' + T('ui.set.import') + '</button>' +
         '<input type="file" id="importFile" accept=".json,application/json" hidden></div>' +
-        '<p class="note">При запуске через start.cmd состояние и хроника пишутся сами в project/memory — «Сохранить state.json» нужен только для ручной пересборки памятки. Без сервера используйте «Скачать файл».</p>';
+        '<p class="note">' + T('ui.set.localNote') + '</p>';
+    // Переключатель языка: тот же I18N.setLang, что и у кнопки #btnLang в шапке.
+    const langField = '<div class="field"><label for="langSelect">' + T('ui.set.lang') + '</label>' +
+      '<select id="langSelect" aria-label="' + esc(T('ui.set.lang')) + '">' +
+      I18N.langs().map(code => '<option value="' + esc(code) + '"' + (code === I18N.lang() ? ' selected' : '') + '>' + esc(nameOfLang(code)) + '</option>').join('') +
+      '</select>' +
+      '<span class="help">' + T('ui.set.langHelp') + '</span></div>';
     return '' +
       narratorField +
-      '<div class="field"><label>Вид игры</label>' +
+      langField +
+      '<div class="field"><label>' + T('ui.set.view') + '</label>' +
       '<div class="view-modes">' +
-      '<button type="button" class="btn mode-btn' + (settings.frames ? ' active' : '') + '" data-view="frame">С кадром</button>' +
-      '<button type="button" class="btn mode-btn' + (!settings.frames ? ' active' : '') + '" data-view="prose">Без кадра</button>' +
+      '<button type="button" class="btn mode-btn' + (settings.frames ? ' active' : '') + '" data-view="frame">' + T('ui.set.viewFrame') + '</button>' +
+      '<button type="button" class="btn mode-btn' + (!settings.frames ? ' active' : '') + '" data-view="prose">' + T('ui.set.viewProse') + '</button>' +
       '</div>' +
-      '<span class="help">С кадром: обстановку показывает изображение, рассказчик пишет сухо и коротко — только действие, следствие и телесные ощущения. Без кадра: изображений нет, рассказчик рисует мир текстом — подробно и литературно.</span></div>' +
-      '<div class="field"><label>Сценарий</label>' +
-      '<div class="row"><button class="btn" id="scenarioFromSettings" type="button">Сценарий и прохождения</button></div>' +
-      '<span class="help">Свой мир по анкете, готовый канон и список прохождений. Тот же экран открывает кнопка «Сценарий» в шапке.</span></div>' +
+      '<span class="help">' + T('ui.set.viewHelp') + '</span></div>' +
+      '<div class="field"><label>' + T('ui.set.scenario') + '</label>' +
+      '<div class="row"><button class="btn" id="scenarioFromSettings" type="button">' + T('ui.set.scenarioBtn') + '</button></div>' +
+      '<span class="help">' + T('ui.set.scenarioHelp') + '</span></div>' +
       '<div class="sep"></div>' +
       keyField +
-      '<div class="row"><button class="btn" id="saveSettings" type="button">Сохранить</button></div>' +
+      '<div class="row"><button class="btn" id="saveSettings" type="button">' + T('ui.set.save') + '</button></div>' +
       '<div class="sep"></div>' +
       stateRow +
       '<div class="sep"></div>' + snapshotsHTML() +
       '<div class="sep"></div>' +
-      '<div class="row"><button class="btn" id="resetBtn" type="button">Начать заново</button></div>' +
-      '<p class="note">Начать заново стирает текущую запись в этом браузере. Сначала сделайте снимок или выгрузите состояние.</p>';
+      '<div class="row"><button class="btn" id="resetBtn" type="button">' + T('ui.set.reset') + '</button></div>' +
+      '<p class="note">' + T('ui.set.resetNote') + '</p>';
   }
 
   function memoryHTML() {
     const st = S();
-    if (!st) return '<p class="note">Мир ещё не начат: выберите сценарий — готовый мир или анкету.</p>';
+    if (!st) return '<p class="note">' + T('ui.mem.notStarted') + '</p>';
     const k = st.knowledge;
     const people = Object.values(st.people).filter(p => p.met);
-    const facts = k.facts.length ? k.facts.map(f => '<li>' + esc(f) + '</li>').join('') : '<li class="note" style="list-style:none">Пока ничего не записано.</li>';
-    const words = k.words.length ? k.words.join(', ') : 'ни одного';
-    const rumors = st.world.news.slice(0, 6).map(n => '<li>' + esc(n.text) + ' <span class="meta">д.' + n.day + '</span></li>').join('') || '<li>тихо</li>';
-    const ppl = people.map(p => '<li>' + esc(p.name) + ' — ' + esc(p.role) + ', ' + (p.attitude >= 0 ? 'расположен' : 'не расположен') + ' (' + p.attitude + ')</li>').join('') || '<li>никого</li>';
-    const integ = (() => { const v = DB.validate(); return v.ok ? 'целостность: ок' : 'целостность: ' + v.issues.join('; '); })();
+    const facts = k.facts.length ? k.facts.map(f => '<li>' + esc(f) + '</li>').join('') : '<li class="note" style="list-style:none">' + T('ui.mem.nothing') + '</li>';
+    const words = k.words.length ? k.words.join(', ') : T('ui.mem.none');
+    const rumors = st.world.news.slice(0, 6).map(n => '<li>' + esc(n.text) + ' <span class="meta">' + T('ui.chronicle.dayStamp', { n: n.day }) + '</span></li>').join('') || '<li>' + T('ui.mem.quiet') + '</li>';
+    const ppl = people.map(p => '<li>' + esc(p.name) + ' — ' + esc(p.role) + ', ' + (p.attitude >= 0 ? T('ui.mem.attitudeUp') : T('ui.mem.attitudeDown')) + ' (' + p.attitude + ')</li>').join('') || '<li>' + T('ui.mem.noone') + '</li>';
+    const integ = (() => { const v = DB.validate(); return v.ok ? T('ui.mem.integrityOk') : T('ui.mem.integrity') + v.issues.join('; '); })();
     const viol = (st.mem && st.mem.violations) || [];
     const violHTML = viol.length
       ? viol.slice(-3).reverse().map(v =>
-          '<li>' + esc((v.issues || []).join('; ')) + ' <span class="meta">' + new Date(v.at).toLocaleString('ru-RU') + '</span></li>').join('')
-      : '<li>противоречий не поймано</li>';
+          '<li>' + esc((v.issues || []).join('; ')) + ' <span class="meta">' + new Date(v.at).toLocaleString(dateLocale()) + '</span></li>').join('')
+      : '<li>' + T('ui.mem.noViolations') + '</li>';
+    const worldLang = st.lang
+      ? '<p class="note">' + T('ui.mem.worldLang', { lang: T(st.lang === 'ru' ? 'ui.mem.langRu' : 'ui.mem.langEn') }) + '</p>'
+      : '';
     return '' +
-      '<p class="note">Это то, что игра помнит независимо от модели: слова, люди, слухи, факты. Отсюда ничего не пропадает между ходами. ' +
-      'Схема v' + DB.schema + ' · записей ' + st.log.length + ' · в архиве ' + (st.archive || []).length + ' · ' + esc(integ) + '.</p>' +
-      '<div class="field"><label>Слова</label><div class="note">' + esc(words) + '</div></div>' +
-      '<div class="field"><label>Люди</label><ul class="inv" style="padding-left:16px">' + ppl + '</ul></div>' +
-      '<div class="field"><label>Слухи</label><ul class="inv" style="padding-left:16px">' + rumors + '</ul></div>' +
-      '<div class="field"><label>Факты</label><ul class="inv" style="padding-left:16px">' + facts + '</ul></div>' +
-      '<div class="field"><label>Проверка рассказа</label><ul class="inv" style="padding-left:16px">' + violHTML + '</ul></div>' +
+      '<p class="note">' + T('ui.mem.lead') +
+      T('ui.mem.schema') + DB.schema + T('ui.mem.records') + st.log.length + T('ui.mem.archive') + (st.archive || []).length + ' · ' + esc(integ) + '.</p>' +
+      worldLang +
+      '<div class="field"><label>' + T('ui.mem.words') + '</label><div class="note">' + esc(words) + '</div></div>' +
+      '<div class="field"><label>' + T('ui.mem.people') + '</label><ul class="inv" style="padding-left:16px">' + ppl + '</ul></div>' +
+      '<div class="field"><label>' + T('ui.mem.rumors') + '</label><ul class="inv" style="padding-left:16px">' + rumors + '</ul></div>' +
+      '<div class="field"><label>' + T('ui.mem.facts') + '</label><ul class="inv" style="padding-left:16px">' + facts + '</ul></div>' +
+      '<div class="field"><label>' + T('ui.mem.check') + '</label><ul class="inv" style="padding-left:16px">' + violHTML + '</ul></div>' +
       (webMode()
-        ? '<p class="note">Веб-версия хранит мир только в localStorage этого браузера; история ходов доступна здесь же и в файле, скачанном через «Настройки → Скачать файл».</p>'
-        : '<div class="row"><button class="btn" id="restoreFromServer" type="button">Взять мир с сервера</button></div>' +
-          '<p class="note">Журнал ходов и брифинг лежат в project/memory: state.json, chronicle.jsonl, briefing.md. Если браузер потерял сохранение, мир поднимается отсюда.</p>') +
-      '<details class="why"><summary>брифинг для рассказчика</summary><pre style="white-space:pre-wrap;font-size:10px;color:#8d8270;max-height:40vh;overflow:auto">' +
+        ? '<p class="note">' + T('ui.mem.webNote') + '</p>'
+        : '<div class="row"><button class="btn" id="restoreFromServer" type="button">' + T('ui.mem.restore') + '</button></div>' +
+          '<p class="note">' + T('ui.mem.localNote') + '</p>') +
+      '<details class="why"><summary>' + T('ui.mem.briefing') + '</summary><pre style="white-space:pre-wrap;font-size:10px;color:#8d8270;max-height:40vh;overflow:auto">' +
       esc(MEMO.briefing(st)) +
       '</pre></details>' +
-      '<details class="why"><summary>полное состояние (JSON)</summary><pre style="white-space:pre-wrap;font-size:10px;color:#8d8270;max-height:40vh;overflow:auto">' +
+      '<details class="why"><summary>' + T('ui.mem.full') + '</summary><pre style="white-space:pre-wrap;font-size:10px;color:#8d8270;max-height:40vh;overflow:auto">' +
       esc(JSON.stringify({ clock: st.clock, hero: st.hero, world: st.world, business: st.business, realm: st.realm }, null, 1)) +
       '</pre></details>';
   }
@@ -901,19 +1581,20 @@ const UI = (() => {
     try {
       const r = await fetch('/api/config', { cache: 'no-store' });
       const j = await r.json();
-      if (!r.ok) throw new Error(j.error || ('сервер ' + r.status));
+      if (!r.ok) throw new Error(j.error || T('ui.err.server', { n: r.status }));
       const t = j.text_models && j.text_models[0];
+      const viewText = settings.frames ? T('ui.set.viewFrame') : T('ui.set.viewProse');
       el.textContent = web
-        ? (j.key_configured ? 'Аккаунт Pollinations: подключён' : 'Аккаунт Pollinations: не подключён — вход кнопкой в шапке') +
-          ' · рассказчик: ' + (t ? t.name : '?') +
-          ' · кадры: ' + (j.image_model || '?') +
-          ' · вид: ' + (settings.frames ? 'с кадром' : 'без кадра')
-        : (j.key_configured ? 'Ключ: есть · ' : 'Ключа нет · ') +
-          'рассказчик: ' + (t ? (t.name + ' — ' + t.prompt + '/' + t.completion + ' $ за 1M') : '?') +
-          ' · кадры: ' + j.image_model +
-          ' · вид: ' + (settings.frames ? 'с кадром' : 'без кадра');
+        ? (j.key_configured ? T('ui.pol.accountOn') : T('ui.pol.accountOff')) +
+          T('ui.pol.narrator') + (t ? t.name : '?') +
+          T('ui.pol.frames') + (j.image_model || '?') +
+          T('ui.pol.view') + viewText
+        : (j.key_configured ? T('ui.pol.keyYes') : T('ui.pol.keyNo')) +
+          T('ui.pol.narrator') + (t ? (t.name + ' — ' + t.prompt + '/' + t.completion + T('ui.pol.perMillion')) : '?') +
+          T('ui.pol.frames') + j.image_model +
+          T('ui.pol.view') + viewText;
     } catch (e) {
-      el.textContent = web ? 'Нет связи с Pollinations: проверьте интернет' : 'Сервер не отвечает: нужен start.cmd';
+      el.textContent = web ? T('ui.pol.noInternet') : T('ui.pol.noServer');
     }
   }
 
@@ -921,8 +1602,14 @@ const UI = (() => {
     const scenBtn = $('scenarioFromSettings');
     if (scenBtn) scenBtn.addEventListener('click', () => {
       $('modal').hidden = true;
+      modalKind = '';
       scen.fromSettings = false;
       openScenario('start');
+    });
+    const langSel = $('langSelect');
+    if (langSel) langSel.addEventListener('change', () => {
+      // Подписчик I18N.onChange сам перерисует модал и подпись кнопки в шапке.
+      I18N.setLang(langSel.value);
     });
     const save = $('saveSettings');
     if (save) save.addEventListener('click', () => {
@@ -932,7 +1619,7 @@ const UI = (() => {
       if (t) settings.timeout = Math.max(10, Math.min(180, parseInt(t.value, 10) || 60));
       saveSettings();
       if (S()) { S().ui.frames = !!settings.frames; DB.save(); }
-      toast('Настройки сохранены');
+      toast(T('ui.set.saved'));
     });
     document.querySelectorAll('[data-view]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -940,55 +1627,53 @@ const UI = (() => {
         document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b === btn));
         saveSettings();
         if (S()) { S().ui.frames = !!settings.frames; DB.save(); }
-        toast(settings.frames
-          ? 'С кадром: текст сухой, обстановку показывает изображение'
-          : 'Без кадра: рассказчик описывает мир подробно');
+        toast(settings.frames ? T('ui.set.framesOn') : T('ui.set.framesOff'));
       });
     });
     const polSave = $('polSave');
     if (polSave) polSave.addEventListener('click', async () => {
       const field = $('polKey');
       const value = field ? field.value.trim() : '';
-      if (!value) { toast('Вставьте ключ sk_…', 'warn'); return; }
+      if (!value) { toast(T('ui.set.insertKey'), 'warn'); return; }
       polSave.disabled = true;
       const r = await postJSON('/api/key', { key: value }, 15000);
       polSave.disabled = false;
       if (r.ok) {
         if (field) field.value = '';
-        toast('Ключ сохранён на сервере');
+        toast(T('ui.set.keySaved'));
         polStatus();
       } else {
-        toast('Не вышло: ' + ((r.data && r.data.error) || r.status), 'err');
+        toast(T('ui.set.failed') + ((r.data && r.data.error) || r.status), 'err');
       }
     });
     const polClear = $('polClear');
     if (polClear) polClear.addEventListener('click', async () => {
       const r = await postJSON('/api/key', { key: '' }, 15000);
-      if (r.ok) { toast('Ключ убран — бесплатный режим'); polStatus(); }
-      else toast('Не вышло: ' + ((r.data && r.data.error) || r.status), 'err');
+      if (r.ok) { toast(T('ui.set.keyRemoved')); polStatus(); }
+      else toast(T('ui.set.failed') + ((r.data && r.data.error) || r.status), 'err');
     });
     polStatus();
     const snap = $('snapNow');
-    if (snap) snap.addEventListener('click', () => { DB.snapshot(); toast('Снимок сделан'); closeModal(); });
+    if (snap) snap.addEventListener('click', () => { DB.snapshot(); toast(T('ui.snap.made')); closeModal(); });
     const push = $('pushState');
     if (push) push.addEventListener('click', async () => {
-      if (!S()) { toast('Мир ещё не начат: выберите сценарий', 'warn'); return; }
+      if (!S()) { toast(T('ui.set.noWorld'), 'warn'); return; }
       push.disabled = true;
       const label = push.textContent;
-      push.textContent = 'Сохраняю';
+      push.textContent = T('ui.set.saving');
       try {
         const r = await fetch('/api/state', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: DB.exportJSON()
         });
-        if (!r.ok) throw new Error('сервер ответил ' + r.status);
+        if (!r.ok) throw new Error(T('ui.err.server', { n: r.status }));
         const j = await r.json();
         setSave('synced');
-        toast('state.json сохранён (день ' + j.day + ')');
+        toast(T('ui.set.stateSaved', { n: j.day }));
       } catch (e) {
         setSave('offline');
-        toast('Не вышло: нужен запуск через start.cmd', 'err');
+        toast(T('ui.set.needServer'), 'err');
       } finally {
         push.disabled = false;
         push.textContent = label;
@@ -996,11 +1681,11 @@ const UI = (() => {
     });
     const exp = $('exportBtn');
     if (exp) exp.addEventListener('click', () => {
-      if (!S()) { toast('Мир ещё не начат: выберите сценарий', 'warn'); return; }
+      if (!S()) { toast(T('ui.set.noWorld'), 'warn'); return; }
       const blob = new Blob([DB.exportJSON()], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'chronica-день-' + S().clock.day + '.json';
+      a.download = T('ui.set.exportPrefix') + S().clock.day + '.json';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     });
@@ -1016,16 +1701,16 @@ const UI = (() => {
           DB.importJSON(fr.result);
           renderAll(); renderChronicle(); closeModal();
           setSave('local');
-          toast('Состояние загружено');
+          toast(T('ui.set.loaded'));
         } catch (e) {
-          toast('Не вышло: ' + e.message, 'err');
+          toast(T('ui.set.failed') + e.message, 'err');
         }
       };
       fr.readAsText(f, 'utf-8');
     });
     const reset = $('resetBtn');
     if (reset) reset.addEventListener('click', () => {
-      if (!confirm('Стереть текущую запись и начать сначала?')) return;
+      if (!confirm(T('ui.set.resetConfirm'))) return;
       DB.reset();
       seedIntro();
       renderAll(); renderChronicle(); closeModal();
@@ -1038,18 +1723,18 @@ const UI = (() => {
   async function restoreFromServer(silent) {
     try {
       const r = await fetch('/api/state', { cache: 'no-store' });
-      if (!r.ok) throw new Error('сервер ответил ' + r.status);
+      if (!r.ok) throw new Error(T('ui.err.server', { n: r.status }));
       const j = await r.json();
-      if (!j.state || !j.state.hero) throw new Error('на сервере нет состояния');
+      if (!j.state || !j.state.hero) throw new Error(T('ui.mem.noStateServer'));
       DB.importJSON(JSON.stringify(j.state));
       renderAll();
       renderChronicle();
       scrollToEnd();
       setSave('synced');
-      if (!silent) toast('Мир восстановлен из памяти сервера: день ' + S().clock.day);
+      if (!silent) toast(T('ui.mem.restored', { n: S().clock.day }));
       return true;
     } catch (e) {
-      if (!silent) toast('Не вышло: ' + e.message, 'err');
+      if (!silent) toast(T('ui.set.failed') + e.message, 'err');
       return false;
     }
   }
@@ -1058,7 +1743,7 @@ const UI = (() => {
     const btn = $('restoreFromServer');
     if (!btn) return;
     btn.addEventListener('click', async () => {
-      if (!confirm('Заменить текущий мир тем, что записан в памяти сервера?')) return;
+      if (!confirm(T('ui.mem.restoreConfirm'))) return;
       btn.disabled = true;
       const ok = await restoreFromServer(false);
       btn.disabled = false;
@@ -1104,10 +1789,10 @@ const UI = (() => {
     const d = draftRead() || {};
     const h = d.hero || {};
     return {
-      epoch: d.epoch || '', place: d.place || '', season: d.season || '',
+      epoch: d.epoch || '', place: d.place || '', season: normSeason(d.season || ''),
       tone: d.tone || '', order: d.order || '', names: d.names || '',
       situation: d.situation || '', brief: d.brief || '',
-      heroName: h.name || 'Вы', heroAge: h.age == null ? 23 : h.age,
+      heroName: h.name || T('ui.scen.heroDefault'), heroAge: h.age == null ? 23 : h.age,
       heroOrigin: h.origin || '', heroTrade: h.trade || '',
       heroMoney: h.money == null ? 0 : h.money
     };
@@ -1117,10 +1802,10 @@ const UI = (() => {
          экран не падает, а работает с тем, что есть --- */
   function dataDefaultWorld() {
     if (typeof DATA.defaultWorld === 'function') {
-      try { const w = DATA.defaultWorld(); if (w && w.data) return w; } catch (e) { /* ниже запасной вариант */ }
+      try { const w = DATA.defaultWorld(I18N.lang()); if (w && w.data) return w; } catch (e) { /* ниже запасной вариант */ }
     }
     return {
-      v: 1, wv: DATA.worldVersion, title: DATA.title || 'Хроника', scenario: null,
+      v: 1, wv: DATA.worldVersion, title: DATA.title || T('ui.world.defaultTitle'), scenario: null, lang: I18N.lang(),
       data: {
         start: DATA.start, intro: DATA.intro, places: DATA.places, npcs: DATA.npcs,
         prices: DATA.prices, news: DATA.news, landmarks: DATA.landmarks,
@@ -1133,7 +1818,7 @@ const UI = (() => {
       try {
         const r = DATA.checkWorld(world);
         if (r && typeof r === 'object') return { ok: !!r.ok, issues: Array.isArray(r.issues) ? r.issues : [] };
-        return { ok: false, issues: ['проверка мира промолчала'] };
+        return { ok: false, issues: [T('ui.scen.checkSilent')] };
       } catch (e) {
         return { ok: false, issues: [String((e && e.message) || e)] };
       }
@@ -1195,46 +1880,62 @@ const UI = (() => {
       (help ? '<span class="help">' + esc(help) + '</span>' : '') + '</div>';
   }
 
+
+  // Сезон хранится в черновике как значение текущего языка; при смене языка
+  // переводим его, чтобы выбор в анкете не потерялся.
+  function normSeason(value) {
+    const toEn = { 'весна': 'spring', 'лето': 'summer', 'осень': 'autumn', 'зима': 'winter' };
+    const toRu = { 'spring': 'весна', 'summer': 'лето', 'autumn': 'осень', 'winter': 'зима' };
+    if (!value) return '';
+    return I18N.lang() === 'en' ? (toEn[value] || value) : (toRu[value] || value);
+  }
+
   /* --- анкета §2 --- */
   function scenarioFormHTML() {
     const v = draftValues();
-    const seasons = [['', 'решай сам'], ['весна', 'весна'], ['лето', 'лето'], ['осень', 'осень'], ['зима', 'зима']];
+    const seasons = [
+      ['', T('ui.scen.seasonAny')],
+      [T('ui.scen.seasonSpring'), T('ui.scen.seasonSpring')],
+      [T('ui.scen.seasonSummer'), T('ui.scen.seasonSummer')],
+      [T('ui.scen.seasonAutumn'), T('ui.scen.seasonAutumn')],
+      [T('ui.scen.seasonWinter'), T('ui.scen.seasonWinter')]
+    ];
     return scenarioErrorHTML() +
-      '<p class="scenario-lead">Мир собирается один раз: время, место, порядок, люди, начало. Пустое поле значит «решай сам».</p>' +
+      '<p class="scenario-lead">' + T('ui.scen.leadForm') + '</p>' +
       '<div class="scenario-form">' +
-        '<div class="scenario-group"><h2>Мир</h2><div class="scenario-grid">' +
-          scenInput('scEpoch', 'Эпоха и время', v.epoch, 'например: конец XIV века, торговый город у большой реки') +
-          scenInput('scPlace', 'Место', v.place, 'провинциальный порт на реке, горный монастырь, степная застава') +
-          scenSelect('scSeason', 'Сезон', v.season, seasons, '') +
-          scenInput('scTone', 'Тон', v.tone, 'жёсткое выживание, тёплая сказка, сухой протокол') +
-          scenInput('scOrder', 'Кто здесь правит', v.order, 'совет цехов, налоги тяжёлые') +
-          scenInput('scNames', 'Имена и говор', v.names, 'короткие ремесленные имена, говор с шипящими') +
+        '<div class="scenario-group"><h2>' + T('ui.scen.world') + '</h2><div class="scenario-grid">' +
+          scenInput('scEpoch', T('ui.scen.epoch'), v.epoch, T('ui.scen.epochHelp')) +
+          scenInput('scPlace', T('ui.scen.place'), v.place, T('ui.scen.placeHelp')) +
+          scenSelect('scSeason', T('ui.scen.season'), v.season, seasons, '') +
+          scenInput('scTone', T('ui.scen.tone'), v.tone, T('ui.scen.toneHelp')) +
+          scenInput('scOrder', T('ui.scen.order'), v.order, T('ui.scen.orderHelp')) +
+          scenInput('scNames', T('ui.scen.names'), v.names, T('ui.scen.namesHelp')) +
         '</div></div>' +
-        '<div class="scenario-group"><h2>Герой</h2><div class="scenario-grid">' +
-          scenInput('scHeroName', 'Имя', v.heroName, 'в игре герой всё равно «Вы»') +
-          scenInput('scHeroAge', 'Возраст', v.heroAge, '', 'number', ' min="14" max="90"') +
-          scenInput('scHeroOrigin', 'Откуда', v.heroOrigin, 'откуда герой пришёл в этот мир') +
-          scenInput('scHeroTrade', 'Ремесло', v.heroTrade, 'плотник, умеет считать') +
-          scenInput('scHeroMoney', 'Деньги на старте', v.heroMoney, 'денье, 0–200', 'number', ' min="0" max="200"') +
+        '<div class="scenario-group"><h2>' + T('ui.scen.hero') + '</h2><div class="scenario-grid">' +
+          scenInput('scHeroName', T('ui.scen.heroName'), v.heroName, T('ui.scen.heroNameHelp')) +
+          scenInput('scHeroAge', T('ui.scen.heroAge'), v.heroAge, '', 'number', ' min="14" max="90"') +
+          scenInput('scHeroOrigin', T('ui.scen.heroOrigin'), v.heroOrigin, T('ui.scen.heroOriginHelp')) +
+          scenInput('scHeroTrade', T('ui.scen.heroTrade'), v.heroTrade, T('ui.scen.heroTradeHelp')) +
+          scenInput('scHeroMoney', T('ui.scen.heroMoney'), v.heroMoney, T('ui.scen.heroMoneyHelp'), 'number', ' min="0" max="200"') +
         '</div></div>' +
-        '<div class="scenario-group"><h2>Начало</h2>' +
-          scenArea('scSituation', 'С чего начинается', v.situation, 'просыпаюсь один на пристани, денег нет, вокруг чужие') +
-          scenArea('scBrief', 'Свободное описание', v.brief, 'всё, что важно рассказать о мире: до 1200 символов') +
+        '<div class="scenario-group"><h2>' + T('ui.scen.begin') + '</h2>' +
+          scenArea('scSituation', T('ui.scen.situation'), v.situation, T('ui.scen.situationHelp')) +
+          scenArea('scBrief', T('ui.scen.brief'), v.brief, T('ui.scen.briefHelp')) +
         '</div>' +
       '</div>' +
       '<div class="scenario-actions">' +
-        '<button class="btn ghost" id="scenarioBack" type="button">Назад</button>' +
-        '<button class="btn write" id="scenarioBuild" type="button">Собрать мир</button>' +
+        '<button class="btn ghost" id="scenarioBack" type="button">' + T('ui.scen.back') + '</button>' +
+        '<button class="btn write" id="scenarioBuild" type="button">' + T('ui.scen.build') + '</button>' +
       '</div>' +
-      '<p class="note">Новый мир собирает рассказчик, для этого нужен ключ и start.cmd. Готовый мир и прохождения создаются в браузере и без ключа.</p>';
+      '<p class="note">' + T('ui.scen.buildNote') + '</p>';
   }
 
   /* --- ожидание ответа модели --- */
   function scenarioWaitHTML() {
     return '<div class="scenario-wait">' +
-      '<p class="pending">Рассказчик собирает мир<span class="dots"></span></p>' +
-      '<p class="note">Один заход модели: места, люди, цены, слухи, начало. Обычно меньше минуты.</p>' +
-      '<div class="scenario-actions"><button class="btn ghost" id="scenarioCancel" type="button">Отменить</button></div>' +
+      '<p class="pending">' + T('ui.scen.waiting') + '<span class="dots"></span></p>' +
+      '<p class="note">' + T('ui.scen.waitNote') + '</p>' +
+      '<div class="scenario-actions"><button class="btn ghost" id="scenarioCancel" type="button">' + T('ui.scen.cancel') + '</button></div>' +
       '</div>';
   }
 
@@ -1250,13 +1951,13 @@ const UI = (() => {
     const editing = !!scen.edit;
     const placeIds = Object.keys(places);
     const npcIds = Object.keys(npcs);
-    const priceRows = [['bread', 'хлеб'], ['ale', 'эль'], ['cloth', 'сукно']]
+    const priceRows = [['bread', T('ui.scen.priceBread')], ['ale', T('ui.scen.priceAle')], ['cloth', T('ui.scen.priceCloth')]]
       .filter(p => prices[p[0]] != null)
       .map(p => '<tr><td>' + esc(p[1]) + '</td><td class="n">' + esc(prices[p[0]]) + '</td></tr>')
       .join('');
     const placeRows = placeIds.map(id => {
       const p = places[id] || {};
-      const sub = esc(p.short || '') + (p.work && p.work.name ? ' · работа: ' + esc(p.work.name) : '');
+      const sub = esc(p.short || '') + (p.work && p.work.name ? ' · ' + esc(T('ui.scen.workLabel', { name: p.work.name })) : '');
       if (editing) {
         return '<li><label class="scenario-label" for="scEditPlace-' + esc(id) + '">' + esc(id) + '</label>' +
           '<input id="scEditPlace-' + esc(id) + '" type="text" maxlength="40" value="' + esc(p.name || '') + '">' +
@@ -1275,52 +1976,50 @@ const UI = (() => {
       return '<li><b>' + esc(n.name || id) + '</b><span class="scenario-sub">' + sub + '</span></li>';
     }).join('');
     const titleBlock = editing
-      ? '<div class="field"><label for="scEditTitle">Название мира</label>' +
+      ? '<div class="field"><label for="scEditTitle">' + T('ui.scen.titleLabel') + '</label>' +
         '<input id="scEditTitle" type="text" maxlength="60" value="' + esc(w.title || '') + '"></div>'
-      : '<h2 class="scenario-title">' + esc(w.title || 'Новый мир') + '</h2>';
+      : '<h2 class="scenario-title">' + esc(w.title || T('ui.scen.newWorldTitle')) + '</h2>';
     const tone = (w.scenario && w.scenario.tone) || '';
     const toneBlock = editing
-      ? scenInput('scEditTone', 'Тон', tone, '')
-      : (tone ? '<p class="scenario-meta">тон: ' + esc(tone) + '</p>' : '');
-    const startPlaceName = (places[start.place] && places[start.place].name) || start.place || 'не задано';
+      ? scenInput('scEditTone', T('ui.scen.tone'), tone, '')
+      : (tone ? '<p class="scenario-meta">' + esc(T('ui.scen.toneMeta', { tone: tone })) + '</p>' : '');
+    const startPlaceName = (places[start.place] && places[start.place].name) || start.place || T('ui.scen.notSet');
     const startBlock = editing
       ? '<div class="scenario-grid">' +
-        scenSelect('scEditStart', 'Стартовое место', start.place || '',
+        scenSelect('scEditStart', T('ui.scen.startPlace'), start.place || '',
           placeIds.map(id => [id, (places[id] && places[id].name) || id]), '') +
-        scenInput('scEditHour', 'Час начала', start.hour == null ? 6 : start.hour, '0–23', 'number', ' min="0" max="23"') +
+        scenInput('scEditHour', T('ui.scen.startHour'), start.hour == null ? 6 : start.hour, '0–23', 'number', ' min="0" max="23"') +
         '</div>'
       : '<p class="scenario-start">' + esc(startPlaceName) +
-        ' · день ' + esc(start.day == null ? 1 : start.day) +
+        ' · ' + esc(T('ui.scen.day', { n: start.day == null ? 1 : start.day })) +
         ' · ' + String(start.hour == null ? 0 : start.hour).padStart(2, '0') + ':' +
         String(start.minute == null ? 0 : start.minute).padStart(2, '0') + '</p>';
     const introBlock = intro.length
       ? intro.map(p => '<p class="scenario-intro-p">' + esc(p) + '</p>').join('')
-      : '<p class="note">Интро не задано.</p>';
+      : '<p class="note">' + T('ui.scen.introNone') + '</p>';
     const actions = editing
-      ? '<button class="btn ghost" id="scenarioEditCancel" type="button">Отмена</button>' +
-        '<button class="btn write" id="scenarioEditSave" type="button">Сохранить правку</button>'
-      : '<button class="btn ghost" id="scenarioRetry" type="button">Собрать заново</button>' +
-        '<button class="btn" id="scenarioEdit" type="button">Поправить</button>' +
-        '<button class="btn write" id="scenarioStart" type="button">Начать</button>';
+      ? '<button class="btn ghost" id="scenarioEditCancel" type="button">' + T('ui.scen.editCancel') + '</button>' +
+        '<button class="btn write" id="scenarioEditSave" type="button">' + T('ui.scen.editSave') + '</button>'
+      : '<button class="btn ghost" id="scenarioRetry" type="button">' + T('ui.scen.retry') + '</button>' +
+        '<button class="btn" id="scenarioEdit" type="button">' + T('ui.scen.edit') + '</button>' +
+        '<button class="btn write" id="scenarioStart" type="button">' + T('ui.scen.beginBtn') + '</button>';
     return '<div class="scenario-preview">' +
-        '<div class="scenario-preview-head"><span class="badge">' + (editing ? 'правка' : 'новый мир') + '</span>' +
+        '<div class="scenario-preview-head"><span class="badge">' + (editing ? T('ui.scen.previewEdit') : T('ui.scen.previewNew')) + '</span>' +
         titleBlock + toneBlock + '</div>' +
         '<div class="scenario-preview-grid">' +
-          '<div class="scenario-block"><h3>Места (' + placeIds.length + ')</h3>' +
-            '<ul class="scenario-list">' + (placeRows || '<li>нет мест</li>') + '</ul></div>' +
-          '<div class="scenario-block"><h3>Люди (' + npcIds.length + ')</h3>' +
-            '<ul class="scenario-list">' + (npcRows || '<li>нет людей</li>') + '</ul></div>' +
+          '<div class="scenario-block"><h3>' + T('ui.scen.places') + ' (' + placeIds.length + ')</h3>' +
+            '<ul class="scenario-list">' + (placeRows || '<li>' + T('ui.scen.noPlaces') + '</li>') + '</ul></div>' +
+          '<div class="scenario-block"><h3>' + T('ui.scen.people') + ' (' + npcIds.length + ')</h3>' +
+            '<ul class="scenario-list">' + (npcRows || '<li>' + T('ui.scen.noPeople') + '</li>') + '</ul></div>' +
         '</div>' +
-        '<div class="scenario-block"><h3>Цены</h3><table class="ledger"><tbody>' +
-          (priceRows || '<tr><td>не заданы</td></tr>') + '</tbody></table></div>' +
-        '<div class="scenario-block"><h3>Старт</h3>' + startBlock + '</div>' +
-        '<div class="scenario-block"><h3>Интро</h3>' + introBlock + '</div>' +
+        '<div class="scenario-block"><h3>' + T('ui.scen.prices') + '</h3><table class="ledger"><tbody>' +
+          (priceRows || '<tr><td>' + T('ui.scen.noPrices') + '</td></tr>') + '</tbody></table></div>' +
+        '<div class="scenario-block"><h3>' + T('ui.scen.start') + '</h3>' + startBlock + '</div>' +
+        '<div class="scenario-block"><h3>' + T('ui.scen.intro') + '</h3>' + introBlock + '</div>' +
       '</div>' +
       scenarioErrorHTML() +
       '<div class="scenario-actions">' + actions + '</div>' +
-      (editing
-        ? '<p class="note">Правка проверяется тем же валидатором, что и на сервере: названия мест и людей должны остаться разными и осмысленными.</p>'
-        : '');
+      (editing ? '<p class="note">' + T('ui.scen.editNote') + '</p>' : '');
   }
 
   /* --- стартовая карточка --- */
@@ -1328,25 +2027,25 @@ const UI = (() => {
     const w = worldsInfo();
     const count = w.list.length;
     return scenarioErrorHTML() +
-      '<p class="scenario-lead">Каждый сценарий — отдельная жизнь: свой мир, свой герой, своя запись. Время и названия остаются здесь, в прозе их не произносят.</p>' +
+      '<p class="scenario-lead">' + T('ui.scen.startCardLead') + '</p>' +
       '<div class="scenario-cards">' +
         '<button class="scenario-card" type="button" data-scenario="preset">' +
-          '<span class="scenario-card-kind">готовый мир</span>' +
-          '<strong>Речной суконный город</strong>' +
-          '<span>Канон игры: пристань, суконный двор, рынок. Без рассказачика и без ключа — можно играть сразу.</span>' +
-          '<span class="scenario-card-go">играть в каноне</span>' +
+          '<span class="scenario-card-kind">' + T('ui.scen.presetKind') + '</span>' +
+          '<strong>' + T('ui.scen.presetTitle') + '</strong>' +
+          '<span>' + T('ui.scen.presetText') + '</span>' +
+          '<span class="scenario-card-go">' + T('ui.scen.presetGo') + '</span>' +
         '</button>' +
         '<button class="scenario-card" type="button" data-scenario="new">' +
-          '<span class="scenario-card-kind">свой сценарий</span>' +
-          '<strong>Собрать мир</strong>' +
-          '<span>Анкета: время, место, порядок, герой, начало. Рассказчик один раз соберёт таблицы мира.</span>' +
-          '<span class="scenario-card-go">заполнить анкету</span>' +
+          '<span class="scenario-card-kind">' + T('ui.scen.newKind') + '</span>' +
+          '<strong>' + T('ui.scen.newTitle') + '</strong>' +
+          '<span>' + T('ui.scen.newText') + '</span>' +
+          '<span class="scenario-card-go">' + T('ui.scen.newGo') + '</span>' +
         '</button>' +
       '</div>' +
       '<div class="scenario-links">' +
-        '<button class="linkish" type="button" data-scenario="worlds">Мои прохождения' +
+        '<button class="linkish" type="button" data-scenario="worlds">' + T('ui.scen.worlds') +
           (count ? ' (' + count + ')' : '') + '</button>' +
-        (draftExists() ? '<span class="scenario-draft-note">черновик анкеты сохранён</span>' : '') +
+        (draftExists() ? '<span class="scenario-draft-note">' + T('ui.scen.draftSaved') + '</span>' : '') +
       '</div>';
   }
 
@@ -1357,23 +2056,23 @@ const UI = (() => {
       const id = x.id;
       const isActive = !!w.active && id === w.active;
       let created = '';
-      try { created = x.createdAt ? new Date(x.createdAt).toLocaleDateString('ru-RU') : ''; } catch (e) { created = ''; }
+      try { created = x.createdAt ? new Date(x.createdAt).toLocaleDateString(dateLocale()) : ''; } catch (e) { created = ''; }
       return '<div class="scenario-world' + (isActive ? ' active' : '') + '" data-world-id="' + esc(id) + '">' +
-        '<div class="scenario-world-text"><strong>' + esc(x.title || 'Хроника') + '</strong>' +
+        '<div class="scenario-world-text"><strong>' + esc(x.title || T('ui.world.defaultTitle')) + '</strong>' +
           '<span class="scenario-sub">' + esc(x.wv || '') + (created ? ' · ' + esc(created) : '') + '</span></div>' +
         '<div class="row">' +
           '<button class="btn mini" type="button" data-world-id="' + esc(id) + '" data-world-act="use"' +
-            (isActive ? ' disabled' : '') + '>' + (isActive ? 'идёт' : 'Продолжить') + '</button>' +
-          '<button class="btn mini ghost" type="button" data-world-id="' + esc(id) + '" data-world-act="delete">Удалить</button>' +
+            (isActive ? ' disabled' : '') + '>' + (isActive ? T('ui.scen.current') : T('ui.scen.continue')) + '</button>' +
+          '<button class="btn mini ghost" type="button" data-world-id="' + esc(id) + '" data-world-act="delete">' + T('ui.scen.delete') + '</button>' +
         '</div></div>';
     }).join('');
-    return '<p class="scenario-lead">Прохождений может быть несколько: у каждого свой мир и своя запись. «Идёт» — тот мир, что открыт в игре.</p>' +
+    return '<p class="scenario-lead">' + T('ui.scen.worldsLead') + '</p>' +
       (rows ? '<div class="scenario-worlds">' + rows + '</div>'
-            : '<p class="note">Прохождений пока нет. Создайте первое — готовый мир или анкету.</p>') +
+            : '<p class="note">' + T('ui.scen.noWorlds') + '</p>') +
       scenarioErrorHTML() +
       '<div class="scenario-actions">' +
-        '<button class="btn ghost" id="scenarioBack" type="button">Назад</button>' +
-        '<button class="btn write" id="scenarioNew" type="button">Новое прохождение</button>' +
+        '<button class="btn ghost" id="scenarioBack" type="button">' + T('ui.scen.back') + '</button>' +
+        '<button class="btn write" id="scenarioNew" type="button">' + T('ui.scen.newRun') + '</button>' +
       '</div>';
   }
 
@@ -1381,12 +2080,12 @@ const UI = (() => {
     const e = scen.error;
     if (!e) return '';
     const issues = (e.issues || []).slice(0, 12);
-    return '<div class="errorbox" role="alert"><strong>' + esc(e.title || 'Не вышло') + '</strong>' +
+    return '<div class="errorbox" role="alert"><strong>' + esc(e.title || T('ui.scen.failed')) + '</strong>' +
       (e.text ? '<div>' + esc(e.text) + '</div>' : '') +
       (issues.length ? '<ul>' + issues.map(i => '<li>' + esc(i) + '</li>').join('') + '</ul>' : '') +
       '<div class="row">' +
-        (e.settings ? '<button class="btn" id="scenarioSettings" type="button">Настройки</button>' : '') +
-        (e.retry ? '<button class="btn ghost" id="scenarioRetryBuild" type="button">Собрать ещё раз</button>' : '') +
+        (e.settings ? '<button class="btn" id="scenarioSettings" type="button">' + T('ui.scen.settings') + '</button>' : '') +
+        (e.retry ? '<button class="btn ghost" id="scenarioRetryBuild" type="button">' + T('ui.scen.retryBuild') + '</button>' : '') +
       '</div></div>';
   }
 
@@ -1403,7 +2102,7 @@ const UI = (() => {
     else html = scenarioStartHTML();
     box.innerHTML = html;
     const close = $('scenarioClose');
-    if (close) close.textContent = step === 'start' ? 'Позже' : 'Закрыть';
+    if (close) close.textContent = step === 'start' ? T('ui.scen.later') : T('ui.scen.close');
     const first = box.querySelector('button, input, select, textarea');
     if (first && document.activeElement !== first) { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }
   }
@@ -1457,7 +2156,7 @@ const UI = (() => {
       order: fieldValue('scOrder'),
       names: fieldValue('scNames'),
       hero: {
-        name: fieldValue('scHeroName') || 'Вы',
+        name: fieldValue('scHeroName') || T('ui.scen.heroDefault'),
         age: intOr(fieldValue('scHeroAge'), 23),
         origin: fieldValue('scHeroOrigin'),
         trade: fieldValue('scHeroTrade'),
@@ -1488,7 +2187,7 @@ const UI = (() => {
     let r = null;
     let err = null;
     try {
-      r = await postJSON('/api/scenario', { scenario: scenario }, 240000, ctl ? ctl.signal : null);
+      r = await postJSON('/api/scenario', { scenario: scenario, lang: I18N.lang() }, 240000, ctl ? ctl.signal : null);
     } catch (e) {
       err = e;
     } finally {
@@ -1501,13 +2200,13 @@ const UI = (() => {
       scen.step = 'form';
       scen.error = webMode()
         ? {
-            title: 'Нет связи с Pollinations',
-            text: 'Новый мир собирает рассказчик через ваш аккаунт Pollinations. Проверьте интернет и вход кнопкой в шапке; анкета сохранена — заполнять заново не нужно.',
+            title: T('ui.scen.errorNoNet'),
+            text: T('ui.scen.errorNoNetText'),
             settings: true, retry: true
           }
         : {
-            title: 'Сервер не отвечает',
-            text: 'Новый мир собирает рассказчик: нужен start.cmd и ключ. Анкета сохранена — заполнять заново не нужно.',
+            title: T('ui.scen.errorNoServer'),
+            text: T('ui.scen.errorNoServerText'),
             settings: true, retry: true
           };
       renderScenario();
@@ -1517,7 +2216,7 @@ const UI = (() => {
       const chk = checkWorld(data.world);
       if (!chk.ok) {
         scen.step = 'form';
-        scen.error = { title: 'Мир вернулся с ошибками', issues: chk.issues, retry: true };
+        scen.error = { title: T('ui.scen.errorBadWorld'), issues: chk.issues, retry: true };
         renderScenario();
         return;
       }
@@ -1530,10 +2229,8 @@ const UI = (() => {
     if (r.status === 409 || data.code === 'no_key') {
       scen.step = 'form';
       scen.error = {
-        title: 'Для нового сценария нужен ключ Pollinations',
-        text: webMode()
-          ? 'Анкета сохранена в этой вкладке. Подключите аккаунт Pollinations кнопкой в шапке; готовый мир запускается и без входа.'
-          : 'Анкета сохранена в этой вкладке. Ключ вставляется в настройках; готовый мир запускается и без него.',
+        title: T('ui.scen.errorNeedKey'),
+        text: webMode() ? T('ui.scen.errorNeedKeyWeb') : T('ui.scen.errorNeedKeyLocal'),
         settings: true, retry: true
       };
       renderScenario();
@@ -1541,8 +2238,8 @@ const UI = (() => {
     }
     scen.step = 'form';
     scen.error = {
-      title: 'Мир не собрался',
-      text: data.error || ('сервер ответил ' + (r ? r.status : '—')),
+      title: T('ui.scen.errorNotBuilt'),
+      text: data.error || T('ui.err.server', { n: r ? r.status : '—' }),
       issues: Array.isArray(data.issues) ? data.issues : [],
       settings: true, retry: true
     };
@@ -1556,7 +2253,7 @@ const UI = (() => {
     scen.ctl = null;
     scen.step = 'form';
     renderScenario();
-    toast('Сборка отменена — анкета на месте');
+    toast(T('ui.scen.cancelled'));
   }
 
   function beginScenarioEdit() {
@@ -1592,7 +2289,7 @@ const UI = (() => {
     if (hourText !== '') d.start.hour = Math.min(23, Math.max(0, intOr(hourText, d.start.hour || 0)));
     const chk = checkWorld(w);
     if (!chk.ok) {
-      scen.error = { title: 'Правка не прошла проверку', issues: chk.issues };
+      scen.error = { title: T('ui.scen.errorEdit'), issues: chk.issues };
       renderScenario();
       return;
     }
@@ -1600,7 +2297,7 @@ const UI = (() => {
     scen.edit = false;
     scen.error = null;
     renderScenario();
-    toast('Правка принята');
+    toast(T('ui.scen.editAccepted'));
   }
 
   /* --- запуск миров --- */
@@ -1608,12 +2305,12 @@ const UI = (() => {
     const world = dataDefaultWorld();
     const r = createWorld(world);
     if (!r || r.ok === false) {
-      scen.error = { title: 'Готовый мир не открылся', text: (r && r.error) || '' };
+      scen.error = { title: T('ui.scen.presetFailed'), text: (r && r.error) || '' };
       renderScenario();
       return;
     }
     closeScenario(true);
-    refreshGame('Речной суконный город — запись начата');
+    refreshGame(T('ui.scen.startedPreset'));
   }
 
   function startScenarioWorld() {
@@ -1621,13 +2318,13 @@ const UI = (() => {
     const world = scen.world;
     const r = createWorld(world);
     if (!r || r.ok === false) {
-      scen.error = { title: 'Мир не начался', text: (r && r.error) || 'хранилище не приняло мир' };
+      scen.error = { title: T('ui.scen.worldNotStarted'), text: (r && r.error) || T('ui.scen.storageRejected') };
       renderScenario();
       return;
     }
     scen.world = null;
     closeScenario(true);
-    refreshGame('Мир «' + (world.title || 'новый') + '» — запись начата');
+    refreshGame(T('ui.scen.startedWorld', { title: world.title || T('ui.scen.unknownWorld') }));
   }
 
   function useScenarioWorld(id) {
@@ -1635,17 +2332,17 @@ const UI = (() => {
     activateScenarioWorld(id);
     if (!DB.state) {
       scen.step = 'worlds';
-      scen.error = { title: 'Прохождение не открылось', text: 'его состояние не нашлось' };
+      scen.error = { title: T('ui.scen.runNotOpened'), text: T('ui.scen.runNoState') };
       renderScenario();
       return;
     }
     closeScenario(true);
-    refreshGame('Прохождение открыто');
+    refreshGame(T('ui.scen.runOpened'));
   }
 
   function deleteScenarioWorld(id) {
     if (!id) return;
-    if (!confirm('Удалить это прохождение? Запись этого мира пропадёт.')) return;
+    if (!confirm(T('ui.scen.deleteConfirm'))) return;
     removeScenarioWorld(id);
     if (!DB.state) { scen.step = 'start'; scen.error = null; renderScenario(); return; }
     if (!worldsInfo().list.length) scen.step = 'start';
@@ -1657,7 +2354,7 @@ const UI = (() => {
     scen.fromSettings = true;
     const scr = $('scenarioScreen');
     if (scr) scr.hidden = true;
-    openModal('Настройки', settingsHTML());
+    openModal('settings', settingsHTML());
     bindSettings();
   }
 
@@ -1710,8 +2407,8 @@ const UI = (() => {
     const st = S();
     if (st.log.length) return;
     addEntry({ kind: '', paras: DATA.intro, breakdown: [] });
-    st.knowledge.facts.push('Язык вокруг незнакомый: слова короткие, согласные жёсткие.');
-    st.knowledge.facts.push('В кармане телефон: 12 %, сети нет. Зарядки нет.');
+    st.knowledge.facts.push(T('ui.intro.factLang'));
+    st.knowledge.facts.push(T('ui.intro.factPhone'));
     DB.save();
   }
 
@@ -1742,6 +2439,68 @@ const UI = (() => {
     window.addEventListener('resize', apply);
   }
 
+  /* ---------------- Переключатель языка ----------------
+     Кнопка #btnLang приходит из index.tpl.html (её правит i18n-core) и показывает
+     язык, на который переключит: EN-режим → «RU», RU-режим → «EN».
+     I18N.setLang сам применяет data-i18n к DOM; подписчик перерисовывает динамику. */
+  function applyLangButton() {
+    const btn = $('btnLang');
+    if (!btn) return;
+    const next = otherLang();
+    const label = T('ui.lang.switchTo', { lang: nameOfLang(next) });
+    btn.textContent = next.toUpperCase();
+    btn.setAttribute('title', label);
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('data-lang-next', next);
+  }
+
+  function rerenderModal() {
+    if (!$('modal') || $('modal').hidden) return;
+    const kind = modalKind || 'settings';
+    const html = kind === 'memory' ? memoryHTML() : kind === 'snapshots' ? snapshotsHTML() : settingsHTML();
+    openModal(kind, html);
+    if (kind === 'memory') bindMemory();
+    else if (kind === 'snapshots') bindSnapshots();
+    else bindSettings();
+  }
+
+  function rerenderScenario() {
+    const scr = $('scenarioScreen');
+    if (!scr || scr.hidden) return;
+    // Анкета не теряет введённое: черновик уже в sessionStorage, но перепишем
+    // его из полей перед перерисовкой (сезон нормализуется по языку).
+    if (scen.step === 'form') draftWrite(formPayload());
+    renderScenario();
+  }
+
+  /* Старый мир, записанный на другом языке, — мягкая подсказка, без блокировки. */
+  function checkWorldLang() {
+    const st = DB.state;
+    if (!st || !st.lang || st.lang === I18N.lang()) return;
+    const key = (st.run || '') + '|' + st.lang + '|' + I18N.lang();
+    if (langHintKey === key) return;
+    langHintKey = key;
+    toast(T('ui.lang.worldMismatch', { lang: wordOfLang(st.lang) }), 'warn');
+  }
+
+  function onLangChange() {
+    I18N.applyDom(document);
+    applyLangButton();
+    setSave(lastSaveKind);
+    if (DB.state) {
+      renderAll();
+      renderChronicle();
+    }
+    if (busy) $('send').textContent = T('ui.send.busy');
+    const act = $('action');
+    if (act && !act.hasAttribute('data-i18n-ph')) act.setAttribute('placeholder', T('ui.act.placeholder'));
+    if (DB.state && DB.state.dead && act) act.placeholder = T('ui.panel.ended');
+    rerenderModal();
+    rerenderScenario();
+    updateCounter();
+    checkWorldLang();
+  }
+
   function bind() {
     $('composer').addEventListener('submit', e => {
       e.preventDefault();
@@ -1757,16 +2516,19 @@ const UI = (() => {
         submit(input.value);
       });
     }
+    const langBtn = $('btnLang');
+    if (langBtn) langBtn.addEventListener('click', () => { I18N.setLang(otherLang()); });
+    I18N.onChange(onLangChange);
     $('btnSettings').addEventListener('click', () => {
-      openModal('Настройки', settingsHTML());
+      openModal('settings', settingsHTML());
       bindSettings();
     });
     document.addEventListener('hronika:auth', () => {
       const connected = webMode() && HRONIKA_WEB.isConnected();
-      toast(connected ? 'Аккаунт Pollinations подключён — рассказчик и кадры ожили' : 'Аккаунт Pollinations отключён — говорит движок');
+      toast(connected ? T('ui.auth.connected') : T('ui.auth.disconnected'));
       if ($('polStatus')) polStatus();
     });
-    $('btnMemory').addEventListener('click', () => { openModal('Память мира', memoryHTML()); bindMemory(); });
+    $('btnMemory').addEventListener('click', () => { openModal('memory', memoryHTML()); bindMemory(); });
     const scenOpen = $('btnScenario');
     if (scenOpen) scenOpen.addEventListener('click', () => openScenario('start'));
     bindScenario();
@@ -1791,9 +2553,15 @@ const UI = (() => {
 
   function boot() {
     loadSettings();
+    I18N.applyDom(document);
+    applyLangButton();
     const hadSave = DB.hasSave();
     DB.boot();
     bind();
+    // Загруженный старый сейв мог сам переключить язык (DB.boot → I18N.setLang):
+    // подписка уже стоит, поэтому применяем разметку и подпись кнопки ещё раз.
+    I18N.applyDom(document);
+    applyLangButton();
     setSave('local');
     updateCounter();
     // Хранилище прохождений может быть пустым: тогда играть пока не в чем,
@@ -1824,6 +2592,7 @@ const UI = (() => {
         });
       }
     }
+    checkWorldLang();
     if (liveNarrator() && DB.state) { recoverLast(); recheckLatest(); }
     // Первый заход в этой вкладке или пустое хранилище — показываем «Сценарий».
     if (!scenarioSeen() || !DB.state) {

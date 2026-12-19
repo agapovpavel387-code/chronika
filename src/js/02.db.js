@@ -12,7 +12,41 @@
    v2: у записей появились id и поля хода; старые ходы не выбрасываются,
    а сжимаются в архив; при загрузке старых сохранений идёт миграция;
    есть валидатор целостности.
+
+   i18n (docs/I18N.md §4): state.lang — язык прохождения; fresh() ставит
+   I18N.lang(), миграция старых сейвов — 'ru', save() пишет I18N.lang().
+   Предметы инвентаря имеют стабильный id, а name/note нового сейва берутся
+   из словаря db.inv.<id>.name/.note на языке игры (RU-строки — прежние).
    ============================================================ */
+I18N.add({
+  en: {
+    'db.inv.phone.name': 'Phone',
+    'db.inv.phone.note': '12%, no signal',
+    'db.inv.lighter.name': 'Lighter',
+    'db.inv.lighter.note': 'a third of gas left',
+    'db.inv.wipes.name': 'Wet wipes',
+    'db.inv.wipes.note': 'almost full',
+    'db.inv.jacket.name': 'Windbreaker',
+    'db.inv.jacket.note': 'thin, clean',
+    'db.hero.you': 'You',
+    'db.hero.origin': 'Voronezh',
+    'db.snapshot.day': 'Day {n}'
+  },
+  ru: {
+    'db.inv.phone.name': 'Телефон',
+    'db.inv.phone.note': '12 %, сети нет',
+    'db.inv.lighter.name': 'Зажигалка',
+    'db.inv.lighter.note': 'газа на треть',
+    'db.inv.wipes.name': 'Влажные салфетки',
+    'db.inv.wipes.note': 'почти полная',
+    'db.inv.jacket.name': 'Ветровка',
+    'db.inv.jacket.note': 'тонкая, чистая',
+    'db.hero.you': 'Вы',
+    'db.hero.origin': 'Воронеж',
+    'db.snapshot.day': 'День {n}'
+  }
+});
+
 const DB = (() => {
   const LEGACY_KEY = 'chronica107.v1';
   const WORLDS_KEY = 'chronica.worlds.v1';
@@ -39,12 +73,13 @@ const DB = (() => {
 
   function worldKey(id) { return WORLD_PREFIX + id + WORLD_SUFFIX; }
 
+  /* Стартовые вещи: id стабилен, name/note — на языке игры (docs §4). */
   function standardInventory() {
     return [
-      { id: 'phone', name: 'Телефон', qty: 1, note: '12 %, сети нет' },
-      { id: 'lighter', name: 'Зажигалка', qty: 1, note: 'газа на треть' },
-      { id: 'wipes', name: 'Влажные салфетки', qty: 1, note: 'почти полная' },
-      { id: 'jacket', name: 'Ветровка', qty: 1, note: 'тонкая, чистая' }
+      { id: 'phone', name: I18N.t('db.inv.phone.name'), qty: 1, note: I18N.t('db.inv.phone.note') },
+      { id: 'lighter', name: I18N.t('db.inv.lighter.name'), qty: 1, note: I18N.t('db.inv.lighter.note') },
+      { id: 'wipes', name: I18N.t('db.inv.wipes.name'), qty: 1, note: I18N.t('db.inv.wipes.note') },
+      { id: 'jacket', name: I18N.t('db.inv.jacket.name'), qty: 1, note: I18N.t('db.inv.jacket.note') }
     ];
   }
 
@@ -53,18 +88,32 @@ const DB = (() => {
     return JSON.parse(JSON.stringify(src));
   }
 
+  /* Условия старта приходят из мира (docs §3: строки на языке мира).
+     Для канона, который ещё не разведён на _en/_ru, страхуемся переводом
+     известных стартовых состояний на язык игры; старые сейвы не трогаем. */
+  const COND_LANG = {
+    en: { 'озяб': 'chilled' },
+    ru: { 'chilled': 'озяб' }
+  };
+
+  function localizeCondition(c) {
+    const map = COND_LANG[I18N.lang()];
+    return (map && map[c]) || c;
+  }
+
   /* ---------- новое состояние из стартовых значений мира ---------- */
   // src необязателен: {start, prices, npcs}. Без него читаем активные DATA
   // (то есть таблицы мира, уже применённого через DATA.applyWorld).
   function fresh(src) {
     const start = (src && src.start) || DATA.start || {};
     const prices = (src && src.prices) || DATA.prices || {};
-    const conditions = Array.isArray(start.conditions) ? start.conditions.filter(c => typeof c === 'string') : [];
+    const conditions = (Array.isArray(start.conditions) ? start.conditions.filter(c => typeof c === 'string') : []).map(localizeCondition);
     const money = Math.max(0, num(start.money, 0));
     const abs = (start.abs && typeof start.abs === 'object') ? Object.assign({}, start.abs) : {};
     return {
       v: SCHEMA,
       wv: DATA.worldVersion,
+      lang: I18N.lang(),
       seed: 10715,
       startedAt: Date.now(),
       run: newRun(),
@@ -72,9 +121,9 @@ const DB = (() => {
       abs: abs,
       place: start.place,
       hero: {
-        name: 'Вы',
+        name: I18N.t('db.hero.you'),
         age: 23,
-        origin: 'Воронеж',
+        origin: I18N.t('db.hero.origin'),
         needs: { hunger: 62, thirst: 48, fatigue: 34, health: 92, warmth: 44, mood: 46 },
         skills: { language: 0, strength: 2, endurance: 2, craft: 3, literacy: 5, trade: 1, social: 2, stealth: 2, combat: 1 },
         money: { deniers: money },
@@ -127,6 +176,8 @@ const DB = (() => {
     if (!s || typeof s !== 'object') return null;
     s.v = SCHEMA;
     s.wv = s.wv || DATA.worldVersion;
+    // Сейвы до i18n языка не знают: по контракту (§4) они русские.
+    if (s.lang !== 'en' && s.lang !== 'ru') s.lang = 'ru';
     if (!s.run) s.run = newRun();   // старое сохранение получает своё прохождение
 
     s.clock = s.clock || {};
@@ -148,7 +199,7 @@ const DB = (() => {
     h.conditions = Array.isArray(h.conditions) ? h.conditions : [];
     h.repute = h.repute || { wharf: 0, watch: -10, street: 0 };
     if (h.repute.wharf == null) h.repute.wharf = 0;
-    if (h.name == null) h.name = 'Вы';
+    if (h.name == null) h.name = (I18N.dict[s.lang] && I18N.dict[s.lang]['db.hero.you']) || 'Вы';
     if (h.age == null) h.age = 23;
 
     if (!s.place || !DATA.places[s.place]) s.place = DATA.start.place;
@@ -394,7 +445,11 @@ const DB = (() => {
       idx.list.forEach(e => { if (order.indexOf(e.id) < 0) order.push(e.id); });
       for (let i = 0; i < order.length; i++) {
         const st = activateWorld(order[i]);
-        if (st) return st;
+        if (st) {
+          // Язык прохождения — часть сохранения: старый сейв открывается по-русски.
+          if (st.lang) I18N.setLang(st.lang);
+          return st;
+        }
       }
       // Все записи битые: список пуст, игра без мира (старый ключ не трогаем).
       writeIndex({ v: 1, active: null, list: [] });
@@ -410,6 +465,11 @@ const DB = (() => {
       if (parsed && typeof parsed === 'object') {
         const v = num(parsed.v, 1);
         if (v >= 1 && v <= SCHEMA) {
+          // Язык старого сейва: до i18n поля lang не было — значит русский (§1).
+          // Переключаемся до сборки мира, чтобы снапшот и таблицы DATA были
+          // на языке сейва, а не на языке интерфейса по умолчанию.
+          const savedLang = (parsed.lang === 'en' || parsed.lang === 'ru') ? parsed.lang : 'ru';
+          I18N.setLang(savedLang);
           const world = DATA.defaultWorld();
           const applied = DATA.applyWorld(world);
           if (applied.ok) {
@@ -417,6 +477,7 @@ const DB = (() => {
             if (legacy) {
               legacy.wv = world.wv;
               legacy = normalize(legacy);
+              legacy.lang = legacy.lang || savedLang;
               const rec = { scenario: null, world: world, state: legacy };
               const wres = writeRecord(LEGACY_WORLD_ID, rec);
               if (wres.ok) {
@@ -443,6 +504,8 @@ const DB = (() => {
   function save() {
     if (!state || !activeId) return { ok: false, error: 'нет мира' };
     state.wv = DATA.worldVersion || state.wv;
+    // Сервер строит брифинг по языку прохождения (docs §4, §6).
+    state.lang = I18N.lang();
     const idx = readIndex();
     const rec = readWorld(activeId) || {
       scenario: null,
@@ -522,7 +585,7 @@ const DB = (() => {
     if (!state) return null;
     const copy = JSON.parse(JSON.stringify(state));
     copy.snapshots = [];
-    state.snapshots.push({ label: label || ('День ' + state.clock.day), at: Date.now(), data: copy });
+    state.snapshots.push({ label: label || I18N.t('db.snapshot.day', { n: state.clock.day }), at: Date.now(), data: copy });
     if (state.snapshots.length > 12) state.snapshots.shift();
     save();
   }
@@ -571,6 +634,9 @@ const DB = (() => {
     }
     state = normalize(migrated);
     state.wv = DATA.worldVersion || state.wv;
+    // Импорт сохраняет язык файла (без lang — 'ru', см. normalize): смена языка
+    // интерфейса не должна теряться на первом же save().
+    if (state.lang) I18N.setLang(state.lang);
     save();
     return state;
   }

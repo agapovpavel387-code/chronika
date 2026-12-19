@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Хроника — запись чужой жизни</title>
-<meta name="description" content="Хроника — историческая игра-симуляция с рассказчиком: движок считает мир, а ИИ описывает ход. Вход через Pollinations BYOP, офлайн-режим без ключа.">
+<title data-i18n="ui.doc.title">Chronicle — a record of someone else's life</title>
+<meta name="description" content="Chronicle is a historical simulation game with a narrator: the engine runs the world and the AI describes each turn. Pollinations BYOP sign-in; offline mode needs no key." data-i18n-content="ui.doc.desc">
 <script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.68/dist/connect.js"></script>
 <style>/*__CSS__*/</style>
 </head>
 <body>
-<a class="skip" href="#action">Перейти к вводу действия</a>
+<a class="skip" href="#action" data-i18n="ui.skip">Skip to the action input</a>
 
 <header class="top">
   <div class="brand">
@@ -18,65 +18,66 @@
       <path d="M16.2 5.7l2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.4"/>
     </svg>
     <div>
-      <h1>Хроника</h1>
-      <p class="tag">запись чужой жизни</p>
+      <h1 data-i18n="ui.brand">Chronicle</h1>
+      <p class="tag" data-i18n="ui.tagline">a record of someone else's life</p>
     </div>
   </div>
 
   <div class="clockbox">
-    <div class="clock" id="clock">день 1, 08:20</div>
-    <div class="weather" id="weather">ясно, жарко</div>
+    <div class="clock" id="clock">day 1, 08:20</div>
+    <div class="weather" id="weather">clear, hot</div>
   </div>
 
   <div class="modebox">
     <span class="mode-dot" aria-hidden="true"></span>
-    <span id="modeChip">Выживание</span>
+    <span id="modeChip">Survival</span>
   </div>
 
   <div class="top-actions">
-    <polli-connect id="byop" app-key="pk_CzFjgUoD1RnScp5c" budget="2" expiry="3" models="text,image" label="Войти через Pollinations" hide-buy-pollen hidden></polli-connect>
-    <span class="save-chip" id="saveState" data-state="local" title="Сохранено в этом браузере">в браузере</span>
-    <button class="btn ghost" id="btnScenario" type="button">Сценарий</button>
-    <button class="btn ghost" id="btnMemory" type="button">Память мира</button>
-    <button class="btn ghost" id="btnSettings" type="button">Настройки</button>
+    <polli-connect id="byop" app-key="pk_CzFjgUoD1RnScp5c" budget="2" expiry="3" models="text,image" label="Sign in with Pollinations" hide-buy-pollen hidden></polli-connect>
+    <span class="save-chip" id="saveState" data-state="local" title="Saved in this browser">in browser</span>
+    <button class="btn ghost" id="btnScenario" type="button" data-i18n="ui.nav.scenario">Scenario</button>
+    <button class="btn ghost" id="btnLang" type="button" data-i18n-title="ui.lang.switch" data-i18n-aria="ui.lang.switch" aria-label="Switch language" title="Switch language">RU</button>
+    <button class="btn ghost" id="btnMemory" type="button" data-i18n="ui.nav.memory">Memory</button>
+    <button class="btn ghost" id="btnSettings" type="button" data-i18n="ui.nav.settings">Settings</button>
   </div>
 </header>
 
 <main class="grid">
-  <aside class="col-left" aria-label="Состояние героя">
+  <aside class="col-left" aria-label="Hero status" data-i18n-aria="ui.aria.hero">
     <section class="card">
-      <h2>Тело</h2>
+      <h2 data-i18n="ui.card.body">Health</h2>
       <div id="needs" class="gauges"></div>
       <p class="hint" id="conditionHint"></p>
     </section>
 
     <section class="card">
-      <h2>При себе</h2>
+      <h2 data-i18n="ui.card.inv">Inventory</h2>
       <ul class="inv" id="inv"></ul>
-      <div class="money"><span>Кошель</span><b id="money">0</b><span class="unit">денье</span></div>
+      <div class="money"><span data-i18n="ui.money.label">Purse</span><b id="money">0</b><span class="unit" data-i18n="ui.money.unit">deniers</span></div>
     </section>
 
     <section class="card">
-      <h2>Что вы знаете</h2>
+      <h2 data-i18n="ui.card.know">Know</h2>
       <div id="know" class="know"></div>
     </section>
   </aside>
 
   <section class="col-center">
-    <div class="chronicle" id="chronicle" aria-live="polite" aria-label="Хроника событий"></div>
+    <div class="chronicle" id="chronicle" aria-live="polite" aria-label="Chronicle of events" data-i18n-aria="ui.aria.chronicle"></div>
 
     <div class="dock">
       <form class="composer" id="composer" autocomplete="off">
-        <label class="sr-only" for="action">Что вы делаете</label>
-        <input id="action" name="action" type="text" placeholder="Что вы делаете?" maxlength="400" spellcheck="false" aria-describedby="counter">
+        <label class="sr-only" for="action" data-i18n="ui.action.label">What you do</label>
+        <input id="action" name="action" type="text" placeholder="What do you do?" maxlength="400" spellcheck="false" aria-describedby="counter" data-i18n-ph="ui.action.ph">
         <span class="counter" id="counter" aria-live="off">0/400</span>
-        <button class="btn write" id="send" type="submit">Записать</button>
+        <button class="btn write" id="send" type="submit" data-i18n="ui.btn.write">Write</button>
       </form>
-      <div class="chips" id="chips" aria-label="Подсказки действий"></div>
+      <div class="chips" id="chips" aria-label="Action suggestions" data-i18n-aria="ui.aria.chips"></div>
     </div>
   </section>
 
-  <aside class="col-right" aria-label="Пульт масштаба">
+  <aside class="col-right" aria-label="Scale controls" data-i18n-aria="ui.aria.panel">
     <div id="panel"></div>
   </aside>
 </main>
@@ -86,20 +87,20 @@
 <div class="modal" id="modal" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <header class="sheet-head">
-      <h2 id="modalTitle">Настройки</h2>
-      <button class="btn ghost" id="modalClose" type="button" aria-label="Закрыть">Закрыть</button>
+      <h2 id="modalTitle" data-i18n="ui.modal.settings">Settings</h2>
+      <button class="btn ghost" id="modalClose" type="button" aria-label="Close" data-i18n="ui.btn.close" data-i18n-aria="ui.btn.close">Close</button>
     </header>
     <div class="sheet-body" id="modalBody"></div>
   </div>
 </div>
 
-<!-- Экран сценария: первый заход, «Настройки → Сценарий», мои прохождения.
-     Лежит поверх .modal: настройки из него открываются с закрытием этого экрана. -->
+<!-- Scenario screen: first visit, "Settings → Scenario", and my playthroughs.
+     Sits above .modal: settings opened from here close this screen first. -->
 <div class="scenario-screen" id="scenarioScreen" hidden>
   <div class="sheet scenario-sheet" role="dialog" aria-modal="true" aria-labelledby="scenarioHeading">
     <div class="scenario-head">
-      <h1 id="scenarioHeading">Сценарий</h1>
-      <button class="btn ghost" id="scenarioClose" type="button">Позже</button>
+      <h1 id="scenarioHeading" data-i18n="ui.scenario.title">Scenario</h1>
+      <button class="btn ghost" id="scenarioClose" type="button" data-i18n-title="ui.btn.later" title="Later">Later</button>
     </div>
     <div class="scenario-body" id="scenarioBody"></div>
   </div>

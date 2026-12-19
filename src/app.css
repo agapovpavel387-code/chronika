@@ -83,6 +83,19 @@ body{
 }
 .mode-dot{width:5px;height:5px;background:var(--bronze);flex:0 0 auto}
 .top-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+/* Язык: компактная кнопка рядом с «Сценарий». Подпись — язык, на который
+   переключит («RU» в EN-режиме); её выставляет I18N.applyDom. */
+#btnLang{
+  min-width:46px;
+  padding:8px 10px;
+  text-align:center;
+  font-family:var(--mono);
+  font-size:11px;
+  letter-spacing:.12em;
+  font-variant-numeric:tabular-nums;
+}
+#btnLang:hover{color:var(--bronze-bright)}
+.lang-switch{display:inline-flex;align-items:center;gap:6px}
 #byop[hidden]{display:none}
 #byop{font-family:var(--sans)}
 /* Индикатор сохранения: честно показывает, где сейчас лежит мир. */
@@ -421,6 +434,7 @@ body.scenario-open{overflow:hidden}
   .clockbox{text-align:right}
   .modebox{order:3}
   .top-actions{order:4}
+  #btnLang{min-width:0;padding:7px 9px}
   .grid{grid-template-columns:1fr;display:flex;flex-direction:column;align-items:stretch}
   .col-center{order:1}
   .col-left{order:2}
