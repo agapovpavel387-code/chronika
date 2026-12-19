@@ -18,7 +18,7 @@ The interface is currently in Russian. The Pollinations sign-in button follows t
 
 ## How Pollinations is used
 
-- Text: `https://gen.pollinations.ai/v1/chat/completions` for narration and optional world generation.
+- Text: `https://gen.pollinations.ai/v1/chat/completions` for narration and optional world generation. The fallback chain contains only models marked `paid_only: false` in the live model catalog: `z-ai/glm-5.3-flash` (default), `openai/gpt-5.6-terra`, `nvidia/nemotron-3.5-lightning`.
 - Images: `https://gen.pollinations.ai/image/...` for scene frames, stored in the browser.
 - Authentication: the visitor's key comes from the `<polli-connect>` widget and stays in the browser tab.
 - Without a signed-in account, the game silently falls back to the offline engine.
