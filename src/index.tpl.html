@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Хроника — запись чужой жизни</title>
+<meta name="description" content="Хроника — историческая игра-симуляция с рассказчиком: движок считает мир, а ИИ описывает ход. Вход через Pollinations BYOP, офлайн-режим без ключа.">
+<script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.68/dist/connect.js"></script>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<a class="skip" href="#action">Перейти к вводу действия</a>
+
+<header class="top">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 20l3.2-1.1L20 6.1 17.9 4 5 16.8 4 20z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M16.2 5.7l2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.4"/>
+    </svg>
+    <div>
+      <h1>Хроника</h1>
+      <p class="tag">запись чужой жизни</p>
+    </div>
+  </div>
+
+  <div class="clockbox">
+    <div class="clock" id="clock">день 1, 08:20</div>
+    <div class="weather" id="weather">ясно, жарко</div>
+  </div>
+
+  <div class="modebox">
+    <span class="mode-dot" aria-hidden="true"></span>
+    <span id="modeChip">Выживание</span>
+  </div>
+
+  <div class="top-actions">
+    <polli-connect id="byop" app-key="pk_CzFjgUoD1RnScp5c" budget="2" expiry="3" models="text,image" label="Войти через Pollinations" hide-buy-pollen hidden></polli-connect>
+    <span class="save-chip" id="saveState" data-state="local" title="Сохранено в этом браузере">в браузере</span>
+    <button class="btn ghost" id="btnScenario" type="button">Сценарий</button>
+    <button class="btn ghost" id="btnMemory" type="button">Память мира</button>
+    <button class="btn ghost" id="btnSettings" type="button">Настройки</button>
+  </div>
+</header>
+
+<main class="grid">
+  <aside class="col-left" aria-label="Состояние героя">
+    <section class="card">
+      <h2>Тело</h2>
+      <div id="needs" class="gauges"></div>
+      <p class="hint" id="conditionHint"></p>
+    </section>
+
+    <section class="card">
+      <h2>При себе</h2>
+      <ul class="inv" id="inv"></ul>
+      <div class="money"><span>Кошель</span><b id="money">0</b><span class="unit">денье</span></div>
+    </section>
+
+    <section class="card">
+      <h2>Что вы знаете</h2>
+      <div id="know" class="know"></div>
+    </section>
+  </aside>
+
+  <section class="col-center">
+    <div class="chronicle" id="chronicle" aria-live="polite" aria-label="Хроника событий"></div>
+
+    <div class="dock">
+      <form class="composer" id="composer" autocomplete="off">
+        <label class="sr-only" for="action">Что вы делаете</label>
+        <input id="action" name="action" type="text" placeholder="Что вы делаете?" maxlength="400" spellcheck="false" aria-describedby="counter">
+        <span class="counter" id="counter" aria-live="off">0/400</span>
+        <button class="btn write" id="send" type="submit">Записать</button>
+      </form>
+      <div class="chips" id="chips" aria-label="Подсказки действий"></div>
+    </div>
+  </section>
+
+  <aside class="col-right" aria-label="Пульт масштаба">
+    <div id="panel"></div>
+  </aside>
+</main>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <header class="sheet-head">
+      <h2 id="modalTitle">Настройки</h2>
+      <button class="btn ghost" id="modalClose" type="button" aria-label="Закрыть">Закрыть</button>
+    </header>
+    <div class="sheet-body" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- Экран сценария: первый заход, «Настройки → Сценарий», мои прохождения.
+     Лежит поверх .modal: настройки из него открываются с закрытием этого экрана. -->
+<div class="scenario-screen" id="scenarioScreen" hidden>
+  <div class="sheet scenario-sheet" role="dialog" aria-modal="true" aria-labelledby="scenarioHeading">
+    <div class="scenario-head">
+      <h1 id="scenarioHeading">Сценарий</h1>
+      <button class="btn ghost" id="scenarioClose" type="button">Позже</button>
+    </div>
+    <div class="scenario-body" id="scenarioBody"></div>
+  </div>
+</div>
+
+<script>/*__JS__*/</script>
+</body>
+</html>

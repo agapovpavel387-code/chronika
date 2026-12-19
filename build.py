@@ -1,0 +1,55 @@
+"""Сборка одного файла игры из исходников.
+
+Собирает src/index.tpl.html + src/app.css + src/js/*.js в «Хроника.html»
+и дублирует в index.html для локального сервера.
+
+Заодно складывает уже снятые кадры в project/media/ — переносимая сборка
+(HTML + папка media рядом) открывается двойным щелчком и показывает кадры.
+"""
+import shutil
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SRC = ROOT / "src"
+MEDIA_SRC = ROOT.parent / "lore" / "images"
+MEDIA_DST = ROOT / "media"
+IMAGE_EXT = {".jpeg", ".jpg", ".png", ".webp"}
+
+css = (SRC / "app.css").read_text(encoding="utf-8")
+js_files = sorted((SRC / "js").glob("*.js"))
+if not js_files:
+    raise SystemExit("Не найдены файлы src/js/*.js")
+js = "\n\n".join(
+    f"/* ---- {p.name} ---- */\n" + p.read_text(encoding="utf-8") for p in js_files
+)
+
+tpl = (SRC / "index.tpl.html").read_text(encoding="utf-8")
+if "/*__CSS__*/" not in tpl or "/*__JS__*/" not in tpl:
+    raise SystemExit("В шаблоне нет меток /*__CSS__*/ или /*__JS__*/")
+
+html = tpl.replace("/*__CSS__*/", css).replace("/*__JS__*/", js)
+
+out = ROOT / "Хроника.html"
+out.write_text(html, encoding="utf-8")
+(ROOT / "index.html").write_text(html, encoding="utf-8")
+
+# Кадры для переносимой сборки: media/ лежит рядом с HTML, путь не зависит
+# от того, откуда открыт файл. Новые кадры появляются здесь при следующей сборке.
+copied = 0
+if MEDIA_SRC.exists():
+    MEDIA_DST.mkdir(exist_ok=True)
+    for src in sorted(MEDIA_SRC.iterdir()):
+        if src.is_file() and src.suffix.lower() in IMAGE_EXT:
+            dst = MEDIA_DST / src.name
+            try:
+                if not dst.exists() or dst.stat().st_mtime < src.stat().st_mtime:
+                    shutil.copy2(src, dst)
+                copied += 1
+            except OSError as exc:
+                print(f"Кадр {src.name} не скопирован: {exc}")
+
+print(f"Готово: {out.name} ({len(html)/1024:.1f} КБ), файлов JS: {len(js_files)}")
+if MEDIA_SRC.exists():
+    print(f"Кадры рядом с HTML: media/ — {copied} шт.")
+else:
+    print("Кадров пока нет: media/ не создан.")
