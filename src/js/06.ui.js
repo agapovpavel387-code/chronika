@@ -216,7 +216,7 @@ const UI = (() => {
 
       'ui.intro.factLang': 'The language around is unfamiliar: short words, hard consonants.',
       'ui.intro.factPhone': 'A phone in the pocket: 12%, no network. No charger.',
-      'ui.world.defaultTitle': 'Chronicle'
+      'ui.world.defaultTitle': 'Chronika'
     },
     ru: {
       'ui.save.local': 'в браузере',

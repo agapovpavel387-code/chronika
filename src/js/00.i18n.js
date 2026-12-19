@@ -183,10 +183,10 @@ const I18N = (() => {
    ------------------------------------------------------------ */
 I18N.add({
   en: {
-    'ui.doc.title': 'Chronicle — a record of someone else\'s life',
-    'ui.doc.desc': 'Chronicle is a historical simulation game with a narrator: the engine runs the world and the AI describes each turn. Pollinations BYOP sign-in; offline mode needs no key.',
+    'ui.doc.title': 'Chronika — a record of someone else\'s life',
+    'ui.doc.desc': 'Chronika is a historical simulation game with a narrator: the engine runs the world and the AI describes each turn. Pollinations BYOP sign-in; offline mode needs no key.',
     'ui.skip': 'Skip to the action input',
-    'ui.brand': 'Chronicle',
+    'ui.brand': 'Chronika',
     'ui.tagline': 'a record of someone else\'s life',
     'ui.nav.scenario': 'Scenario',
     'ui.nav.memory': 'Memory',
@@ -194,7 +194,7 @@ I18N.add({
     'ui.lang.switch': 'Switch language',
     'ui.aria.hero': 'Hero status',
     'ui.aria.panel': 'Scale controls',
-    'ui.aria.chronicle': 'Chronicle of events',
+    'ui.aria.chronicle': 'Chronika of events',
     'ui.aria.chips': 'Action suggestions',
     'ui.card.body': 'Health',
     'ui.card.inv': 'Inventory',

@@ -412,7 +412,7 @@ const DATA = (() => {
      естественные английские (River wharf, Cloth hall, Dye yards, Fulling mills…).
      Эпоха, страна и город не называются (century/medieval/Flanders/Ghent/Bruges). */
   const EN = {
-    title: 'Chronicle',
+    title: 'Chronika',
     subtitle: 'A record of another life',
 
     start: { conditions: ['chilled'] },
