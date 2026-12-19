@@ -903,12 +903,21 @@ const HRONIKA_WEB = (() => {
   const FOCUS = ["the hero's hands", 'a face half in shadow', "the ground at the hero's feet",
     'the sky above the roofs', 'the surface of the water', 'the crowd at the edge',
     'goods, ropes and tools', 'a doorway', 'a distant figure walking away'];
+  // Канон и сгенерированные миры одеваются по-разному: современный герой в
+  // ветровке уместен только в исходном мире, иначе визуал тянет любой сеттинг
+  // к позднему средневековью (аудит 19.12.2026, §5).
+  const CANON_WV = 'cloth-town-1';
   const IMAGE_STYLE = 'oil painting, {palette} palette, rough brushwork, ' +
     'late medieval northern town, wool, mud and cold overcast light, ' +
     'period clothing and props, natural imperfect detail, ' +
     'no text, no lettering, no watermark, no modern objects';
+  const IMAGE_STYLE_ANY = 'oil painting, {palette} palette, rough brushwork, ' +
+    'the world of the scene, clothing and props of its place and time, ' +
+    'natural imperfect detail, no text, no lettering, no watermark';
   const HERO_LOOK = 'modern young man in a thin dark windbreaker, dark jeans, grey running shoes, ' +
     'short hair, no hat; visibly out of place among people in medieval wool';
+  const HERO_LOOK_ANY = 'a lone traveller in simple clothes that belong to this world, ' +
+    'unremarkable appearance, no anachronistic props';
   const ROLE_EN = {
     'артельщик грузчиков': 'dock foreman', 'сборщик пошлины': 'toll collector',
     'суконный маклер': 'cloth broker', 'английский купец': 'foreign wool merchant',
@@ -982,11 +991,16 @@ const HRONIKA_WEB = (() => {
     const bits = [actionEn];
     const inv = (((full.hero || {}).inv) || []);
     const names = inv.map(i => (i && i.name) || '').join(' ');
-    let look = HERO_LOOK;
+    const canonWorld = !full.wv || String(full.wv) === CANON_WV;
+    let look = canonWorld ? HERO_LOOK : HERO_LOOK_ANY;
     if (names.indexOf('Плащ') >= 0 || /(^|[^a-z])cloak/i.test(names)) look += ', with a coarse wool cloak over the modern clothes';
     if (names.indexOf('Башмаки') >= 0 || /(^|[^a-z])shoes?/i.test(names)) look += ', in plain leather shoes';
     bits.push('hero: ' + look);
     if (place.en) bits.push('setting: ' + place.en);
+    else {
+      const placeName = (memory['место'] || {})['имя'] || '';
+      if (placeName) bits.push('setting: ' + placeName);
+    }
     if (place.not) bits.push('avoid: ' + place.not);
     bits.push('focus: ' + pick(FOCUS, rnd));
     bits.push(pick(SHOTS, rnd));
@@ -1003,7 +1017,7 @@ const HRONIKA_WEB = (() => {
     });
     if (people.length) bits.push('people: ' + people.join(', '));
     bits.push('exactly this moment, one clear scene');
-    bits.push(IMAGE_STYLE.replace('{palette}', pick(PALETTES, rnd)));
+    bits.push((canonWorld ? IMAGE_STYLE : IMAGE_STYLE_ANY).replace('{palette}', pick(PALETTES, rnd)));
     return { prompt: bits.filter(Boolean).join(', '), width: IMAGE_W, height: IMAGE_H, seed: seed };
   }
 

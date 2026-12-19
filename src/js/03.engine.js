@@ -30,6 +30,7 @@ const ENG = (() => {
       'engine.look.breakdown': 'Notice 2 · {light} light → you take in the whole, not the details',
       'engine.move.far': 'You cannot get there directly: first you must come out to {place}.',
       'engine.move.blind': 'You walk without knowing the way, and come out wherever the nearest passage leads.',
+      'engine.move.unknown': 'You do not know the way there: nothing here leads to that place ({place}).',
       'engine.move.breakdown': 'Crossing 25 min · heat {temp}° → thirst grows',
       'engine.move.danger': 'It is dark. Someone follows you, then turns into an alley.',
       'engine.think.note': 'The thought stays with you: no one turned and no one answered.',
@@ -186,6 +187,7 @@ const ENG = (() => {
       'engine.look.breakdown': 'Внимание 2 · свет {light} → видно общее, не детали',
       'engine.move.far': 'Напрямую туда не пройти: сначала нужно выйти к {place}.',
       'engine.move.blind': 'Вы идёте, не зная дороги, и выходите туда, куда выводит ближайший проход.',
+      'engine.move.unknown': 'Вы не знаете туда дороги: отсюда к этому месту ({place}) ничто не ведёт.',
       'engine.move.breakdown': 'Переход 25 мин · зной {temp}° → жажда растёт',
       'engine.move.danger': 'Темно. Кто-то идёт следом, но сворачивает в переулок.',
       'engine.think.note': 'Мысль остаётся при вас: никто не обернулся и не ответил.',
@@ -710,6 +712,15 @@ const ENG = (() => {
       res.facts.push({ t: 'note', text: t('engine.move.far', { place: DATA.places[target].short }) });
     }
     if (!target) {
+      // Игрок назвал конкретный адрес, которого нет среди проходов: это не
+      // «блуждание», а неизвестное место — герой остаётся на месте (аудит 19.12).
+      const dest = /(?:^|\s)(?:в|во|на|к|ко|до|to|toward|towards|into|at)\s+(?:(?:the|a|an)\s+)?([a-zа-яё][a-zа-яё-]{3,})/i.exec(text);
+      const generic = /(куда|дорог|прямо|дальше|вперёд|вперед|обратно|домой|anywhere|somewhere|around|outside|away|back)\b/.test(text);
+      if (dest && !generic) {
+        res.tier = 'fail';
+        res.facts.push({ t: 'note', text: t('engine.move.unknown', { place: String(dest[1]).slice(0, 40) }) });
+        return;
+      }
       target = here.links[0];
       res.tier = 'partial';
       res.facts.push({ t: 'note', text: t('engine.move.blind') });

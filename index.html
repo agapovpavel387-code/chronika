@@ -2898,6 +2898,7 @@ const ENG = (() => {
       'engine.look.breakdown': 'Notice 2 · {light} light → you take in the whole, not the details',
       'engine.move.far': 'You cannot get there directly: first you must come out to {place}.',
       'engine.move.blind': 'You walk without knowing the way, and come out wherever the nearest passage leads.',
+      'engine.move.unknown': 'You do not know the way there: nothing here leads to that place ({place}).',
       'engine.move.breakdown': 'Crossing 25 min · heat {temp}° → thirst grows',
       'engine.move.danger': 'It is dark. Someone follows you, then turns into an alley.',
       'engine.think.note': 'The thought stays with you: no one turned and no one answered.',
@@ -3054,6 +3055,7 @@ const ENG = (() => {
       'engine.look.breakdown': 'Внимание 2 · свет {light} → видно общее, не детали',
       'engine.move.far': 'Напрямую туда не пройти: сначала нужно выйти к {place}.',
       'engine.move.blind': 'Вы идёте, не зная дороги, и выходите туда, куда выводит ближайший проход.',
+      'engine.move.unknown': 'Вы не знаете туда дороги: отсюда к этому месту ({place}) ничто не ведёт.',
       'engine.move.breakdown': 'Переход 25 мин · зной {temp}° → жажда растёт',
       'engine.move.danger': 'Темно. Кто-то идёт следом, но сворачивает в переулок.',
       'engine.think.note': 'Мысль остаётся при вас: никто не обернулся и не ответил.',
@@ -3578,6 +3580,15 @@ const ENG = (() => {
       res.facts.push({ t: 'note', text: t('engine.move.far', { place: DATA.places[target].short }) });
     }
     if (!target) {
+      // Игрок назвал конкретный адрес, которого нет среди проходов: это не
+      // «блуждание», а неизвестное место — герой остаётся на месте (аудит 19.12).
+      const dest = /(?:^|\s)(?:в|во|на|к|ко|до|to|toward|towards|into|at)\s+(?:(?:the|a|an)\s+)?([a-zа-яё][a-zа-яё-]{3,})/i.exec(text);
+      const generic = /(куда|дорог|прямо|дальше|вперёд|вперед|обратно|домой|anywhere|somewhere|around|outside|away|back)\b/.test(text);
+      if (dest && !generic) {
+        res.tier = 'fail';
+        res.facts.push({ t: 'note', text: t('engine.move.unknown', { place: String(dest[1]).slice(0, 40) }) });
+        return;
+      }
       target = here.links[0];
       res.tier = 'partial';
       res.facts.push({ t: 'note', text: t('engine.move.blind') });
@@ -9201,12 +9212,21 @@ const HRONIKA_WEB = (() => {
   const FOCUS = ["the hero's hands", 'a face half in shadow', "the ground at the hero's feet",
     'the sky above the roofs', 'the surface of the water', 'the crowd at the edge',
     'goods, ropes and tools', 'a doorway', 'a distant figure walking away'];
+  // Канон и сгенерированные миры одеваются по-разному: современный герой в
+  // ветровке уместен только в исходном мире, иначе визуал тянет любой сеттинг
+  // к позднему средневековью (аудит 19.12.2026, §5).
+  const CANON_WV = 'cloth-town-1';
   const IMAGE_STYLE = 'oil painting, {palette} palette, rough brushwork, ' +
     'late medieval northern town, wool, mud and cold overcast light, ' +
     'period clothing and props, natural imperfect detail, ' +
     'no text, no lettering, no watermark, no modern objects';
+  const IMAGE_STYLE_ANY = 'oil painting, {palette} palette, rough brushwork, ' +
+    'the world of the scene, clothing and props of its place and time, ' +
+    'natural imperfect detail, no text, no lettering, no watermark';
   const HERO_LOOK = 'modern young man in a thin dark windbreaker, dark jeans, grey running shoes, ' +
     'short hair, no hat; visibly out of place among people in medieval wool';
+  const HERO_LOOK_ANY = 'a lone traveller in simple clothes that belong to this world, ' +
+    'unremarkable appearance, no anachronistic props';
   const ROLE_EN = {
     'артельщик грузчиков': 'dock foreman', 'сборщик пошлины': 'toll collector',
     'суконный маклер': 'cloth broker', 'английский купец': 'foreign wool merchant',
@@ -9280,11 +9300,16 @@ const HRONIKA_WEB = (() => {
     const bits = [actionEn];
     const inv = (((full.hero || {}).inv) || []);
     const names = inv.map(i => (i && i.name) || '').join(' ');
-    let look = HERO_LOOK;
+    const canonWorld = !full.wv || String(full.wv) === CANON_WV;
+    let look = canonWorld ? HERO_LOOK : HERO_LOOK_ANY;
     if (names.indexOf('Плащ') >= 0 || /(^|[^a-z])cloak/i.test(names)) look += ', with a coarse wool cloak over the modern clothes';
     if (names.indexOf('Башмаки') >= 0 || /(^|[^a-z])shoes?/i.test(names)) look += ', in plain leather shoes';
     bits.push('hero: ' + look);
     if (place.en) bits.push('setting: ' + place.en);
+    else {
+      const placeName = (memory['место'] || {})['имя'] || '';
+      if (placeName) bits.push('setting: ' + placeName);
+    }
     if (place.not) bits.push('avoid: ' + place.not);
     bits.push('focus: ' + pick(FOCUS, rnd));
     bits.push(pick(SHOTS, rnd));
@@ -9301,7 +9326,7 @@ const HRONIKA_WEB = (() => {
     });
     if (people.length) bits.push('people: ' + people.join(', '));
     bits.push('exactly this moment, one clear scene');
-    bits.push(IMAGE_STYLE.replace('{palette}', pick(PALETTES, rnd)));
+    bits.push((canonWorld ? IMAGE_STYLE : IMAGE_STYLE_ANY).replace('{palette}', pick(PALETTES, rnd)));
     return { prompt: bits.filter(Boolean).join(', '), width: IMAGE_W, height: IMAGE_H, seed: seed };
   }
 
