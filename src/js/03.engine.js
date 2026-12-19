@@ -570,16 +570,19 @@ const ENG = (() => {
   function hourly() {
     const st = S();
     if (st.business && typeof MODES !== 'undefined') MODES.businessHour();
-    // Phase 3: замкнутый контур зерно → мука → хлеб. Считается до шага
-    // населения, чтобы запасы и цена были готовы к покупкам.
-    if (typeof ECON !== 'undefined' && ECON) {
+    // Phase 2/3: сначала население, чтобы экономика предприятий видела
+    // работников; затем замкнутый контур.
+    if (typeof AGENTS !== 'undefined' && AGENTS) AGENTS.ensure(st, 600);
+    if (typeof ECON2 !== 'undefined' && ECON2) {
+      ECON2.ensure(st);
+      ECON2.step(st, st.sim ? st.sim.T : 0);
+    } else if (typeof ECON !== 'undefined' && ECON) {
       ECON.ensure(st);
       ECON.step(st, st.sim ? st.sim.T : 0);
     }
     // Phase 2: население живёт на мировом шаге, а не в обработчике UI.
     // LOD считается до шага, чтобы уровень соответствовал текущей сцене.
     if (typeof AGENTS !== 'undefined' && AGENTS) {
-      AGENTS.ensure(st, 600);
       AGENTS.lodTick(st, st.place || 'market');
       AGENTS.step(st, st.sim ? st.sim.T : 0);
     }

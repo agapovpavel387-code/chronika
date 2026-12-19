@@ -237,6 +237,14 @@ const AGENTS = (() => {
 
   function ids(state) { return Object.keys(ensure(state).list).sort(); }
 
+  // Новая экономика предприятий (15.firms.js) имеет приоритет; старый
+  // хлебный контур 13.econ.js остаётся для эталонного economy30.mjs.
+  function economyFor(state) {
+    if (typeof ECON2 !== 'undefined' && ECON2) return ECON2;
+    if (typeof ECON !== 'undefined' && ECON) return ECON;
+    return null;
+  }
+
   function setLevel(state, id, level) {
     const a = ensure(state).list[id];
     if (!a) return false;
@@ -296,11 +304,11 @@ const AGENTS = (() => {
   }
 
   function eat(state, a, venue) {
-    const econ = (typeof ECON !== 'undefined' && ECON);
+    const econ = economyFor(state);
     const cost = venue === 'tavern' ? 4 : 3;
     moveTo(state, a, venue);
     if (econ) {
-      const sale = ECON.buyBread(state, a, venue, 1);
+      const sale = econ.buyBread(state, a, venue, 1);
       if (!sale.ok) {
         a.needs.morale = clamp(a.needs.morale - 1, 0, 100);
         a.actions.idle++;
@@ -328,7 +336,7 @@ const AGENTS = (() => {
 
   function drink(state, a) {
     moveTo(state, a, 'tavern');
-    const econ = (typeof ECON !== 'undefined' && ECON);
+    const econ = economyFor(state);
     if (!econ && a.money >= 1) { a.money -= 1; payTo(state, a, 'tavern', 1); }
     a.needs.hydration = clamp(a.needs.hydration + 45, 0, 100);
     a.drinks++;
@@ -347,11 +355,11 @@ const AGENTS = (() => {
 
   function work(state, a, dt) {
     const h = Math.max(1, Math.round(dt || 1));
-    const econ = (typeof ECON !== 'undefined' && ECON);
+    const econ = economyFor(state);
     moveTo(state, a, a.work);
     let paid;
     if (econ) {
-      paid = ECON.payWage(state, a, h);
+      paid = econ.payWage(state, a, h);
     } else {
       paid = a.wage * h;
       a.money += paid;
@@ -458,7 +466,7 @@ const AGENTS = (() => {
   // L2/L3: один агрегированный блок вместо почасового решения.
   function coarseStep(state, a, hour, T, hours) {
     const h = clamp(Math.round(hours || 1), 1, 24);
-    const econ = (typeof ECON !== 'undefined' && ECON);
+    const econ = economyFor(state);
     a.T = T;
     // Дробим крупный блок: нельзя вычесть суточный голод до того, как
     // персонаж успел поесть. Внутри блока — те же правила, но крупным шагом.
@@ -475,7 +483,7 @@ const AGENTS = (() => {
       }
       let fed = true;
       if (econ) {
-        fed = ECON.buyBread(state, a, 'tavern', 1).ok;
+        fed = econ.buyBread(state, a, 'tavern', 1).ok;
       } else if (a.money >= mealCost) {
         a.money -= mealCost;
         payTo(state, a, 'tavern', mealCost);
@@ -504,7 +512,7 @@ const AGENTS = (() => {
     const worked = clamp(Math.round(h / 3), 1, 10);
     a.workHours += worked;
     if (econ) {
-      ECON.payWage(state, a, worked);
+      econ.payWage(state, a, worked);
     } else {
       a.money += a.wage * worked;
       a.earned += a.wage * worked;
