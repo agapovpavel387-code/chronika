@@ -1689,7 +1689,7 @@ const UI = (() => {
     const exp = $('exportBtn');
     if (exp) exp.addEventListener('click', () => {
       if (!S()) { toast(T('ui.set.noWorld'), 'warn'); return; }
-      const blob = new Blob([DB.exportJSON()], { type: 'application/json' });
+      const blob = new Blob([DB.exportBundle()], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = T('ui.set.exportPrefix') + S().clock.day + '.json';
@@ -1703,9 +1703,13 @@ const UI = (() => {
       const f = file.files[0];
       if (!f) return;
       const fr = new FileReader();
-      fr.onload = () => {
+      fr.onload = async () => {
         try {
-          DB.importJSON(fr.result);
+          const text = String(fr.result || '');
+          let isBundle = false;
+          try { const probe = JSON.parse(text); isBundle = !!(probe && probe.kind === 'chronika-bundle'); } catch (e) { /* обычный сейв */ }
+          if (isBundle) await DB.importBundle(text);
+          else DB.importJSON(text);
           syncIndex(true);
           renderAll(); renderChronicle(); closeModal();
           migrateFrames();

@@ -667,6 +667,46 @@ const DB = (() => {
     return JSON.stringify(copy, null, 2);
   }
 
+  // Согласованный снимок прохождения: state и архив одного run.
+  // Экспорт — обычный JSON (не сжатый), поэтому архив может быть большим.
+  function exportBundle() {
+    const raw = exportJSON();
+    const st = raw === 'null' ? null : JSON.parse(raw);
+    const archive = (typeof ARCHIVE !== 'undefined' && ARCHIVE && typeof ARCHIVE.rows === 'function' && state)
+      ? ARCHIVE.rows(state) : [];
+    return JSON.stringify({
+      kind: 'chronika-bundle',
+      v: 1,
+      run: st ? st.run : '',
+      exportedAt: Date.now(),
+      state: st,
+      archive: archive
+    }, null, 2);
+  }
+
+  async function importBundle(text) {
+    const bundle = JSON.parse(text);
+    if (!bundle || bundle.kind !== 'chronika-bundle' || !bundle.state) {
+      throw new Error(I18N.t('db.err.foreignFile'));
+    }
+    const run = String(bundle.run || bundle.state.run || '');
+    if (bundle.run && bundle.state.run && String(bundle.run) !== String(bundle.state.run)) {
+      throw new Error('bundle run mismatch');
+    }
+    if (!run) throw new Error('bundle run missing');
+    bundle.state.run = run;
+    const st = importJSON(JSON.stringify(bundle.state));
+    // importJSON нормализует state; run должен остаться из bundle.
+    st.run = run;
+    save();
+    let archived = 0;
+    if (typeof ARCHIVE !== 'undefined' && ARCHIVE && typeof ARCHIVE.importRows === 'function') {
+      archived = await ARCHIVE.importRows(st, bundle.archive || []);
+      save();
+    }
+    return { ok: true, run: run, archive: archived, state: st };
+  }
+
   function importJSON(text) {
     const parsed = JSON.parse(text);
     // Состояние должно принадлежать миру, который открыт: иначе после
@@ -871,7 +911,7 @@ const DB = (() => {
   }
 
   return {
-    boot, save, reset, snapshot, restore, exportJSON, importJSON, hasSave,
+    boot, save, reset, snapshot, restore, exportJSON, importJSON, exportBundle, importBundle, hasSave,
     validate, pushEntry, nextId,
     worlds, activeWorld, createWorld, activateWorld, deleteWorld, renameWorld,
     get state() { return state; },

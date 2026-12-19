@@ -163,12 +163,71 @@ const ARCHIVE = (() => {
   }
 
   // Сырые строки по возрастанию времени — для перестройки индекса.
+  // Без limit отдаём всё: экспорт обязан быть полным, а не «последние 100k».
   function rows(state, limit) {
     const run = runOf(state) + '|';
     const out = [];
     mem.forEach((v, k) => { if (k.indexOf(run) === 0) out.push(v); });
     out.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
-    return out.slice(0, Math.max(1, Math.min(200000, limit || 100000)));
+    return limit == null ? out : out.slice(0, Math.max(1, Math.min(500000, limit)));
+  }
+
+  // Строки в форме проекции индекса (id ag-…, personIds, source agent).
+  function indexRows(state, limit) {
+    const list = (state && state.agents && state.agents.list) || {};
+    return rows(state, limit).map(ev => {
+      const people = [];
+      (ev.actors || []).concat(ev.witnesses || []).forEach(id => {
+        if (people.indexOf(id) < 0) people.push(id);
+      });
+      const names = people.map(id => list[id] && list[id].name).filter(Boolean);
+      return {
+        id: 'ag-' + ev.id,
+        run: runOf(state),
+        t: ev.t,
+        place: ev.place,
+        action: ev.note || ev.type,
+        personIds: people,
+        peopleRu: names,
+        witnesses: (ev.witnesses || []).slice(),
+        source: 'agent',
+        visibility: 'witness',
+        resources: ev.resources || {}
+      };
+    });
+  }
+
+  // Полная перестройка индекса из первоисточника. Явная операция, не recall.
+  function rebuildIndex(state, opts) {
+    if (typeof INDEX === 'undefined' || !INDEX || typeof INDEX.rebuild !== 'function') {
+      return Promise.resolve({ ok: false, error: 'INDEX not loaded' });
+    }
+    const list = indexRows(state);
+    return INDEX.rebuild(list, { state: state, run: runOf(state) }).then(stats => {
+      return { ok: true, rows: list.length, stats: stats };
+    });
+  }
+
+  // Заменить историю текущего run импортированными строками.
+  function importRows(state, input) {
+    const run = runOf(state);
+    const clean = [];
+    const seen = {};
+    (input || []).forEach(rec => {
+      if (!rec || !rec.id) return;
+      const key = run + '|' + String(rec.id);
+      if (seen[key]) return;
+      seen[key] = true;
+      clean.push(Object.assign({}, rec, { key: key, run: run, durable: false }));
+    });
+    return reset(state).then(() => {
+      clean.forEach(row => mem.set(row.key, row));
+      if (typeof indexedDB !== 'undefined') {
+        queue = queue.concat(clean);
+        flush();
+      }
+      return clean.length;
+    });
   }
 
   function reset(state) {
@@ -177,8 +236,8 @@ const ARCHIVE = (() => {
     queue = [];
     errors = 0;
     lastError = '';
-    open().then(db => {
-      if (!db) return;
+    return open().then(db => new Promise((resolve) => {
+      if (!db) { resolve(); return; }
       try {
         const tx = db.transaction(STORE, 'readwrite');
         const os = tx.objectStore(STORE);
@@ -186,8 +245,10 @@ const ARCHIVE = (() => {
         req.onsuccess = () => {
           (req.result || []).forEach(k => { if (String(k).indexOf(run) === 0) os.delete(k); });
         };
-      } catch (e) { /* архив — дополнение, не библиотека */ }
-    }).catch(() => { });
+        tx.oncomplete = () => resolve();
+        tx.onerror = tx.onabort = () => resolve();
+      } catch (e) { resolve(); }
+    })).catch(() => { });
   }
 
   function health(state) {
@@ -209,6 +270,7 @@ const ARCHIVE = (() => {
 
   return {
     VERSION: VERSION, append: append, get: get, count: count, query: query,
-    rows: rows, load: load, reset: reset, health: health, stats: stats, flush: flush
+    rows: rows, indexRows: indexRows, rebuildIndex: rebuildIndex, importRows: importRows,
+    load: load, reset: reset, health: health, stats: stats, flush: flush
   };
 })();
