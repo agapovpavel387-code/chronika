@@ -694,17 +694,40 @@ const DB = (() => {
       throw new Error('bundle run mismatch');
     }
     if (!run) throw new Error('bundle run missing');
-    bundle.state.run = run;
-    const st = importJSON(JSON.stringify(bundle.state));
-    // importJSON нормализует state; run должен остаться из bundle.
-    st.run = run;
-    save();
-    let archived = 0;
-    if (typeof ARCHIVE !== 'undefined' && ARCHIVE && typeof ARCHIVE.importRows === 'function') {
-      archived = await ARCHIVE.importRows(st, bundle.archive || []);
-      save();
+    // Staging: проверяем архив до того, как менять активный state.
+    if (typeof ARCHIVE !== 'undefined' && ARCHIVE && typeof ARCHIVE.validateRows === 'function') {
+      const vr = ARCHIVE.validateRows(bundle.archive || []);
+      if (!vr.ok) throw new Error('bundle archive invalid: ' + vr.errors.join('; '));
     }
-    return { ok: true, run: run, archive: archived, state: st };
+    bundle.state.run = run;
+    const backupState = exportJSON();
+    const backupArchive = (typeof ARCHIVE !== 'undefined' && ARCHIVE && typeof ARCHIVE.rows === 'function' && state)
+      ? ARCHIVE.rows(state) : [];
+    try {
+      const st = importJSON(JSON.stringify(bundle.state));
+      // importJSON нормализует state; run должен остаться из bundle.
+      st.run = run;
+      save();
+      let archived = 0;
+      if (typeof ARCHIVE !== 'undefined' && ARCHIVE && typeof ARCHIVE.importRows === 'function') {
+        archived = await ARCHIVE.importRows(st, bundle.archive || [], { durable: true });
+        if (ARCHIVE.health && (ARCHIVE.health(st).pending || ARCHIVE.health(st).errors)) {
+          throw new Error('archive import not durable');
+        }
+        save();
+      }
+      return { ok: true, run: run, archive: archived, state: st };
+    } catch (e) {
+      // Откат обоих компонентов: state и архив снова принадлежат прошлому run.
+      try {
+        importJSON(backupState);
+        if (typeof ARCHIVE !== 'undefined' && ARCHIVE && typeof ARCHIVE.importRows === 'function') {
+          await ARCHIVE.importRows(state, backupArchive, { durable: false });
+        }
+        save();
+      } catch (rollbackError) { /* сохраняем исходную ошибку */ }
+      throw e;
+    }
   }
 
   function importJSON(text) {

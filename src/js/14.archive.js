@@ -208,16 +208,46 @@ const ARCHIVE = (() => {
     });
   }
 
+  // Проверка импортируемых строк до активации: без побочных эффектов.
+  function validateRows(input) {
+    const errors = [];
+    const seen = {};
+    let count = 0;
+    (input || []).forEach((rec, i) => {
+      if (!rec || typeof rec !== 'object') { errors.push('row ' + i + ': not an object'); return; }
+      if (!rec.id) { errors.push('row ' + i + ': id required'); return; }
+      const id = String(rec.id);
+      if (seen[id]) { errors.push('row ' + i + ': duplicate id ' + id); return; }
+      seen[id] = true;
+      if (!Number.isFinite(Number(rec.t))) errors.push('row ' + i + ': t must be finite');
+      if (!rec.type) errors.push('row ' + i + ': type required');
+      if (!rec.place) errors.push('row ' + i + ': place required');
+      count++;
+    });
+    return { ok: errors.length === 0, errors: errors.slice(0, 20), count: count };
+  }
+
+  function waitIdle(ms) {
+    const deadline = Date.now() + Math.max(0, ms || 0);
+    return new Promise(resolve => {
+      const tick = () => {
+        if ((!queue.length && !writing) || Date.now() > deadline) { resolve(health({})); return; }
+        setTimeout(tick, 20);
+      };
+      tick();
+    });
+  }
+
   // Заменить историю текущего run импортированными строками.
-  function importRows(state, input) {
+  // durable: дождаться IndexedDB и отвергнуть ошибку — для staging-импорта.
+  function importRows(state, input, opts) {
+    opts = opts || {};
+    const check = validateRows(input);
+    if (!check.ok) return Promise.reject(new Error('archive rows invalid: ' + check.errors.join('; ')));
     const run = runOf(state);
     const clean = [];
-    const seen = {};
     (input || []).forEach(rec => {
-      if (!rec || !rec.id) return;
       const key = run + '|' + String(rec.id);
-      if (seen[key]) return;
-      seen[key] = true;
       clean.push(Object.assign({}, rec, { key: key, run: run, durable: false }));
     });
     return reset(state).then(() => {
@@ -225,6 +255,12 @@ const ARCHIVE = (() => {
       if (typeof indexedDB !== 'undefined') {
         queue = queue.concat(clean);
         flush();
+        if (opts.durable) {
+          return waitIdle(opts.timeout || 2500).then(h => {
+            if (h.pending || h.errors) throw new Error('archive import not durable: ' + (h.lastError || ('pending ' + h.pending)));
+            return clean.length;
+          });
+        }
       }
       return clean.length;
     });
@@ -270,7 +306,7 @@ const ARCHIVE = (() => {
 
   return {
     VERSION: VERSION, append: append, get: get, count: count, query: query,
-    rows: rows, indexRows: indexRows, rebuildIndex: rebuildIndex, importRows: importRows,
+    rows: rows, indexRows: indexRows, rebuildIndex: rebuildIndex, importRows: importRows, validateRows: validateRows,
     load: load, reset: reset, health: health, stats: stats, flush: flush
   };
 })();
