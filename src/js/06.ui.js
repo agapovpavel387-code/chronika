@@ -744,6 +744,9 @@ const UI = (() => {
   // папке media/ рядом с HTML (её наполняет сборка build.py), без случайных путей.
   function mediaURL(name) {
     if (!name) return '';
+    // P1-3: кадр из отдельного хранилища; если ключ вытеснен — пусто, и
+    // bindFrames покажет «кадр не открылся» вместо падения хроники.
+    if (typeof FRAMES !== 'undefined' && FRAMES.isRef(name)) return FRAMES.read(name) || '';
     if (/^data:image\//.test(name) || /^https?:\/\//.test(name)) return name;
     if (webMode()) return name; // на хостинге кадры приходят готовыми data:URL или именем из media/
     if (location.protocol === 'file:') return 'media/' + encodeURIComponent(name);
@@ -1704,6 +1707,7 @@ const UI = (() => {
         try {
           DB.importJSON(fr.result);
           renderAll(); renderChronicle(); closeModal();
+          migrateFrames();
           setSave('local');
           toast(T('ui.set.loaded'));
         } catch (e) {
@@ -1734,6 +1738,7 @@ const UI = (() => {
       renderAll();
       renderChronicle();
       scrollToEnd();
+      migrateFrames();
       setSave('synced');
       if (!silent) toast(T('ui.mem.restored', { n: S().clock.day }));
       return true;
@@ -2575,6 +2580,8 @@ const UI = (() => {
       renderChronicle();
       scrollToEnd();
     }
+    // P1-3: старые сохранения с data:URL переносим в отдельные ключи.
+    migrateFrames();
     trackDock();
     if (DB.state) {
       if (hadSave) {
@@ -2604,6 +2611,15 @@ const UI = (() => {
       return;
     }
     try { $('action').focus({ preventScroll: true }); } catch (e) { $('action').focus(); }
+  }
+
+  function migrateFrames() {
+    if (!DB.state || typeof FRAMES === 'undefined') return;
+    FRAMES.migrate(DB.state).then(n => {
+      if (!n) return;
+      DB.save();
+      renderChronicle();
+    }).catch(() => { /* хранилище недоступно — играем как раньше */ });
   }
 
   return { boot, submit, toast, renderAll };

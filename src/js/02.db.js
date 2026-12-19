@@ -28,6 +28,15 @@ I18N.add({
     'db.inv.wipes.note': 'almost full',
     'db.inv.jacket.name': 'Windbreaker',
     'db.inv.jacket.note': 'thin, clean',
+    'db.err.quota': 'storage is full',
+    'db.err.write': 'could not write to storage',
+    'db.err.save': 'Could not save: {err}',
+    'db.err.create': 'Could not create the world: {err}',
+    'db.err.unknown': 'error',
+    'db.err.foreignWorld': 'This save belongs to another world: there is no place “{place}” here.',
+    'db.err.foreignFile': 'This file is not from this game or is from a newer version.',
+    'db.err.noHero': 'The file has no hero state.',
+    'db.err.createWorld': 'could not create the world',
     'db.hero.you': 'You',
     'db.hero.origin': 'Voronezh',
     'db.snapshot.day': 'Day {n}'
@@ -41,6 +50,15 @@ I18N.add({
     'db.inv.wipes.note': 'почти полная',
     'db.inv.jacket.name': 'Ветровка',
     'db.inv.jacket.note': 'тонкая, чистая',
+    'db.err.quota': 'хранилище переполнено',
+    'db.err.write': 'не удалось записать в хранилище',
+    'db.err.save': 'Не удалось сохранить: {err}',
+    'db.err.create': 'Не удалось создать мир: {err}',
+    'db.err.unknown': 'ошибка',
+    'db.err.foreignWorld': 'Состояние из другого мира: места «{place}» здесь нет.',
+    'db.err.foreignFile': 'Файл не от этой игры или из будущей версии.',
+    'db.err.noHero': 'В файле нет состояния героя.',
+    'db.err.createWorld': 'не удалось создать мир',
     'db.hero.you': 'Вы',
     'db.hero.origin': 'Воронеж',
     'db.snapshot.day': 'День {n}'
@@ -113,6 +131,8 @@ const DB = (() => {
     return {
       v: SCHEMA,
       wv: DATA.worldVersion,
+      worldName: '',
+      placeName: '',
       lang: I18N.lang(),
       seed: 10715,
       startedAt: Date.now(),
@@ -203,6 +223,11 @@ const DB = (() => {
     if (h.age == null) h.age = 23;
 
     if (!s.place || !DATA.places[s.place]) s.place = DATA.start.place;
+    // P2-1: серверный брифинг не знает таблиц сгенерированного мира —
+    // несём названия в самом состоянии.
+    s.placeName = (DATA.places[s.place] && DATA.places[s.place].name) ||
+      (typeof s.placeName === 'string' && s.placeName) || String(s.place || '');
+    s.worldName = typeof s.worldName === 'string' ? s.worldName : '';
 
     if (!s.people || typeof s.people !== 'object') s.people = {};
     Object.keys(DATA.npcs).forEach(id => {
@@ -284,8 +309,8 @@ const DB = (() => {
 
   function storeError(e) {
     const name = e && e.name ? String(e.name) : '';
-    if (/quota|storage/i.test(name) || /quota|storage/i.test(String(e && e.message || ''))) return 'хранилище переполнено';
-    return 'не удалось записать в хранилище';
+    if (/quota|storage/i.test(name) || /quota|storage/i.test(String(e && e.message || ''))) return I18N.t('db.err.quota');
+    return I18N.t('db.err.write');
   }
 
   // setItem не удаляет старое значение перед записью: при квоте прежнее
@@ -371,6 +396,7 @@ const DB = (() => {
     const d = world.data || {};
     const st = fresh({ start: d.start, prices: d.prices, npcs: d.npcs });
     st.wv = String(world.wv);
+    st.placeName = (DATA.places[st.place] && DATA.places[st.place].name) || st.place || '';
     initPeople(st, d.npcs);
     return st;
   }
@@ -430,6 +456,7 @@ const DB = (() => {
         if (at < 0) safeRemove(worldKey(id));
         return { ok: false, error: 'мир не применился', issues: applied.issues };
       }
+      st.worldName = title;
       state = st;
       activeId = id;
     }
@@ -510,16 +537,24 @@ const DB = (() => {
     state.wv = DATA.worldVersion || state.wv;
     // Сервер строит брифинг по языку прохождения (docs §4, §6).
     state.lang = I18N.lang();
+    state.placeName = (DATA.places[state.place] && DATA.places[state.place].name) ||
+      state.placeName || state.place;
     const idx = readIndex();
+    const curEntry = idx.list.find(e => e.id === activeId);
+    if (curEntry && curEntry.title) state.worldName = curEntry.title;
     const rec = readWorld(activeId) || {
       scenario: null,
       world: DATA.worldSnapshot(),
       state: null
     };
     rec.state = state;
-    const wres = writeRecord(activeId, rec);
+    let wres = writeRecord(activeId, rec);
+    if (!wres.ok && typeof FRAMES !== 'undefined' && FRAMES.trimForQuota) {
+      // P1-3: состояние не влезло — освобождаем кадры и пробуем ещё раз.
+      if (FRAMES.trimForQuota(state)) wres = writeRecord(activeId, rec);
+    }
     if (!wres.ok) {
-      warnStorage('Не удалось сохранить: ' + wres.error);
+      warnStorage(I18N.t('db.err.save', { err: wres.error }));
       return { ok: false, error: wres.error };
     }
     touchEntry(idx, activeId, Date.now());
@@ -542,7 +577,7 @@ const DB = (() => {
       // Мира нет — §5: создаём канонический w-default.
       const res = createWorldInternal(DATA.defaultWorld(), { activate: true }, DEFAULT_WORLD_ID);
       if (!res.ok) {
-        warnStorage('Не удалось создать мир: ' + (res.error || 'ошибка'));
+        warnStorage(I18N.t('db.err.create', { err: res.error || I18N.t('db.err.unknown') }));
         return null;
       }
     }
@@ -619,11 +654,11 @@ const DB = (() => {
     // Проверяем до normalize — он молча подставил бы DATA.start.place.
     if (typeof parsed.place === 'string' && parsed.place &&
         !(DATA.places && DATA.places[parsed.place])) {
-      throw new Error('Состояние из другого мира: места «' + parsed.place + '» здесь нет');
+      throw new Error(I18N.t('db.err.foreignWorld', { place: parsed.place }));
     }
     const migrated = migrate(parsed);
-    if (!migrated) throw new Error('Файл не от этой игры или из будущей версии');
-    if (!migrated.hero || !migrated.clock) throw new Error('В файле нет состояния героя');
+    if (!migrated) throw new Error(I18N.t('db.err.foreignFile'));
+    if (!migrated.hero || !migrated.clock) throw new Error(I18N.t('db.err.noHero'));
     if (!activeId || !state) {
       // Состояние пришло раньше мира (например, с сервера) — заводим канон.
       const idx = readIndex();
@@ -633,7 +668,7 @@ const DB = (() => {
       }
       if (!activeId || !state) {
         const res = createWorldInternal(DATA.defaultWorld(), { activate: true }, DEFAULT_WORLD_ID);
-        if (!res.ok) throw new Error(res.error || 'не удалось создать мир');
+        if (!res.ok) throw new Error(res.error || I18N.t('db.err.createWorld'));
       }
     }
     state = normalize(migrated);
@@ -733,6 +768,7 @@ const DB = (() => {
     if (!st) st = fresh();
     st.wv = String(rec.world.wv || entry.wv || st.wv);
     st = normalize(st);
+    st.worldName = entry.title || st.worldName;
 
     state = st;
     activeId = id;

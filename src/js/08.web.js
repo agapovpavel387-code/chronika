@@ -1051,10 +1051,13 @@ const HRONIKA_WEB = (() => {
       if (typeof createImageBitmap === 'function') {
         const bmp = await createImageBitmap(blob);
         const canvas = document.createElement('canvas');
-        canvas.width = bmp.width; canvas.height = bmp.height;
-        canvas.getContext('2d').drawImage(bmp, 0, 0);
+            // Превью для хранения: 480×270, q0.6 (P1-3). Полный кадр в сейве не нужен.
+        const ratio = Math.min(1, 480 / bmp.width, 270 / bmp.height);
+        canvas.width = Math.max(1, Math.round(bmp.width * ratio));
+        canvas.height = Math.max(1, Math.round(bmp.height * ratio));
+        canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
         if (bmp.close) bmp.close();
-        return canvas.toDataURL('image/jpeg', 0.72);
+        return canvas.toDataURL('image/jpeg', 0.6);
       }
     } catch (e) { /* идём запасным путём */ }
     return blobToDataURL(blob);
@@ -1085,7 +1088,11 @@ const HRONIKA_WEB = (() => {
     if (!/^image\//i.test(type)) throw new WebErr(502, T('web.err.notImage', { type: type }));
     const blob = await res.blob();
     if (blob.size < 1000) throw new WebErr(502, T('web.err.emptyFrame'));
-    const dataUrl = await compressImage(blob);
+    let dataUrl = await compressImage(blob);
+    // P1-3: в состояние идёт короткая ссылка, сам кадр — в отдельное хранилище.
+    if (typeof FRAMES !== 'undefined' && FRAMES.capture) {
+      try { dataUrl = await FRAMES.capture(dataUrl); } catch (e) { /* остаёмся на data:URL */ }
+    }
     return { image: dataUrl, model: IMAGE_MODELS.join(','), seed: seed };
   }
 
