@@ -17,18 +17,12 @@ const HRONIKA_WEB = (() => {
   const TEXT_MODEL_NAMES = [
     'z-ai/glm-5.3-flash',
     'openai/gpt-5.6-terra',
-    'google/gemma-4-31b-it',
-    'nvidia/nemotron-3.5-lightning',
-    'qwen/qwen4-35b-a3b',
-    'qwen/qwen3.7-flash'
+    'nvidia/nemotron-3.5-lightning'
   ];
   const TEXT_MODELS = [
     { name: 'z-ai/glm-5.3-flash', prompt: 0.1125, completion: 0.375, paid_only: false },
     { name: 'openai/gpt-5.6-terra', prompt: 1.5, completion: 9.0, paid_only: false },
-    { name: 'google/gemma-4-31b-it', prompt: 0.1477, completion: 0.422, paid_only: false },
-    { name: 'nvidia/nemotron-3.5-lightning', prompt: 0.045, completion: 0.165, paid_only: false },
-    { name: 'qwen/qwen4-35b-a3b', prompt: 0.06, completion: 0.36, paid_only: true },
-    { name: 'qwen/qwen3.7-flash', prompt: 0.03, completion: 0.13, paid_only: true }
+    { name: 'nvidia/nemotron-3.5-lightning', prompt: 0.045, completion: 0.165, paid_only: false }
   ];
   const IMAGE_MODELS = ['openmoss/moss-image', 'black-forest-labs/flux.2-klein-4b', 'tongyi-mai/z-image-turbo'];
   const IMAGE_W = 768, IMAGE_H = 432;
