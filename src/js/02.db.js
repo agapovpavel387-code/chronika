@@ -487,6 +487,11 @@ const DB = (() => {
         if (st) {
           // Язык прохождения — часть сохранения: старый сейв открывается по-русски.
           if (st.lang) I18N.setLang(st.lang);
+          // Архив событий живёт отдельно от сейва; при возврате в мир
+          // подтягиваем его из IndexedDB, не раздувая state.
+          if (typeof ARCHIVE !== 'undefined' && ARCHIVE && typeof ARCHIVE.load === 'function') {
+            try { ARCHIVE.load(st).catch(function () { }); } catch (err) { /* архив не блокирует вход */ }
+          }
           return st;
         }
       }
@@ -590,6 +595,7 @@ const DB = (() => {
         return null;
       }
     }
+    if (typeof ARCHIVE !== 'undefined' && ARCHIVE && typeof ARCHIVE.reset === 'function') ARCHIVE.reset(state);
     state = fresh();
     initPeople(state);
     save();

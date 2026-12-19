@@ -132,6 +132,10 @@ const AGENTS = (() => {
       witnesses: witnesses,
       note: data.note || ''
     };
+    // Архив — первоисточник; журнал можно резать, архив — нет.
+    if (typeof ARCHIVE !== 'undefined' && ARCHIVE && typeof ARCHIVE.append === 'function') {
+      try { ARCHIVE.append(state, rec); } catch (err) { /* архив не должен ломать шаг */ }
+    }
     ag.journal.push(rec);
     if (ag.journal.length > 1200) ag.journal.splice(0, ag.journal.length - 1200);
     const touched = {};
