@@ -570,6 +570,13 @@ const ENG = (() => {
   function hourly() {
     const st = S();
     if (st.business && typeof MODES !== 'undefined') MODES.businessHour();
+    // Phase 2: население живёт на мировом шаге, а не в обработчике UI.
+    // LOD считается до шага, чтобы уровень соответствовал текущей сцене.
+    if (typeof AGENTS !== 'undefined' && AGENTS) {
+      AGENTS.ensure(st, 600);
+      AGENTS.lodTick(st, st.place || 'market');
+      AGENTS.step(st, st.sim ? st.sim.T : 0);
+    }
   }
 
   function daily() {
@@ -744,6 +751,10 @@ const ENG = (() => {
     }
     st.place = target;
     if (typeof SIM !== 'undefined' && SIM && typeof SIM.touchPlace === 'function') SIM.touchPlace(st, target);
+    if (typeof AGENTS !== 'undefined' && AGENTS) {
+      AGENTS.ensure(st, 600);
+      AGENTS.lodTick(st, target); // промоушен сцены сразу, не ждём хода
+    }
     const np = DATA.places[target];
     res.facts.push({ t: 'arrive', text: np.name });
     res.facts.push({ t: 'place', text: np.desc });

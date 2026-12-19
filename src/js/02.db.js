@@ -209,6 +209,9 @@ const DB = (() => {
     s.clock.minute = Math.min(59, Math.max(0, num(s.clock.minute, 20)));
     // T1.4: старый сейв получает sim из своих часов; новый — сверяет часы с T.
     if (typeof SIM !== 'undefined' && SIM && typeof SIM.ensure === 'function') SIM.ensure(s);
+    // Phase 2: старый сейв без населения получит его на первом шаге; сейв с
+    // устаревшей схемой агентов пересобирает реестр, но не ломает город.
+    if (typeof AGENTS !== 'undefined' && AGENTS && typeof AGENTS.ensure === 'function') AGENTS.ensure(s, 600);
     s.abs = s.abs || Object.assign({}, DATA.start && DATA.start.abs);
 
     s.hero = s.hero || {};
@@ -729,6 +732,15 @@ const DB = (() => {
     if (typeof SIM !== 'undefined' && SIM && s.sim) {
       if (!Number.isFinite(Number(s.sim.T)) || Number(s.sim.T) < 0) issues.push('sim.T вне диапазона');
       if (!s.sim.lod || typeof s.sim.lod !== 'object') issues.push('нет LOD');
+    }
+    if (typeof AGENTS !== 'undefined' && AGENTS && s.agents) {
+      if (s.agents.v !== AGENTS.VERSION) issues.push('версия агентов ' + s.agents.v);
+      if (!s.agents.list || typeof s.agents.list !== 'object') issues.push('нет реестра агентов');
+      else {
+        const n = Object.keys(s.agents.list).length;
+        if (n < 1 || n > AGENTS.POP_MAX) issues.push('агентов вне 1..' + AGENTS.POP_MAX + ': ' + n);
+      }
+      if (!Array.isArray(s.agents.daily)) issues.push('дневные срезы агентов — не список');
     }
     return { ok: issues.length === 0, issues };
   }
