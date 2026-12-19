@@ -615,6 +615,11 @@ const DB = (() => {
       });
     }
     if (st.archive.length > ARCHIVE_CAP) st.archive.splice(0, st.archive.length - ARCHIVE_CAP);
+    // T0.5: событие сразу попадает в каталог истории (если модуль загружен).
+    // Индекс — не источник правды: сбой записи не мешает сохранению мира.
+    if (typeof INDEX !== 'undefined' && INDEX && typeof INDEX.add === 'function') {
+      try { INDEX.add(e, st).catch(function () { }); } catch (err) { /* каталог, не библиотека */ }
+    }
     save();
     return e;
   }

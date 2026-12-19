@@ -1706,6 +1706,7 @@ const UI = (() => {
       fr.onload = () => {
         try {
           DB.importJSON(fr.result);
+          syncIndex(true);
           renderAll(); renderChronicle(); closeModal();
           migrateFrames();
           setSave('local');
@@ -1735,6 +1736,7 @@ const UI = (() => {
       const j = await r.json();
       if (!j.state || !j.state.hero) throw new Error(T('ui.mem.noStateServer'));
       DB.importJSON(JSON.stringify(j.state));
+      syncIndex(true);
       renderAll();
       renderChronicle();
       scrollToEnd();
@@ -1853,7 +1855,11 @@ const UI = (() => {
   }
   function activateScenarioWorld(id) {
     if (typeof DB.activateWorld !== 'function') return null;
-    try { return DB.activateWorld(id); } catch (e) { return null; }
+    try {
+      const result = DB.activateWorld(id);
+      if (result) syncIndex(true);
+      return result;
+    } catch (e) { return null; }
   }
   function removeScenarioWorld(id) {
     if (typeof DB.deleteWorld !== 'function') return false;
@@ -2560,6 +2566,22 @@ const UI = (() => {
     });
   }
 
+  /* T0.5: каталог истории из журнала и архива. Пустой каталог собирается
+     заново, импорт чужого мира — принудительно; иначе хватает инкремента. */
+  function syncIndex(force) {
+    if (!DB.state || typeof INDEX === 'undefined' || !INDEX) return;
+    const st = DB.state;
+    const rows = [];
+    (st.log || []).forEach(e => rows.push(e));
+    (st.archive || []).forEach(a => rows.push({
+      id: a.id, day: a.day, hour: a.hour, minute: a.minute, place: '',
+      action: a.text || '', source: a.source || '', run: st.run, stage: 'archived'
+    }));
+    try {
+      INDEX.init({ rows: rows, state: st, run: st.run, force: !!force }).catch(function () { });
+    } catch (e) { /* каталог, не библиотека */ }
+  }
+
   function boot() {
     loadSettings();
     I18N.applyDom(document);
@@ -2582,6 +2604,7 @@ const UI = (() => {
     }
     // P1-3: старые сохранения с data:URL переносим в отдельные ключи.
     migrateFrames();
+    syncIndex(false);
     trackDock();
     if (DB.state) {
       if (hadSave) {
