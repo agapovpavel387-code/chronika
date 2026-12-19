@@ -98,6 +98,72 @@ const AGENTS = (() => {
     if (a.memory.length > MEMORY_CAP) a.memory.splice(0, a.memory.length - MEMORY_CAP);
   }
 
+  // Общий журнал событий: кто, что, где, когда, какие ресурсы и кто видел.
+  // Память жителя получают только участники и свидетели этого места.
+  function remember(a, rec) {
+    if (!a || !a.alive) return;
+    if (!a.memory) a.memory = [];
+    a.memory.push({ t: rec.t, type: rec.type, eventId: rec.id, place: rec.place });
+    if (a.memory.length > MEMORY_CAP) a.memory.splice(0, a.memory.length - MEMORY_CAP);
+  }
+
+  function event(state, data) {
+    const ag = ensure(state);
+    if (!ag.journal) ag.journal = [];
+    if (ag.eventSeq == null) ag.eventSeq = 0;
+    const all = ids(state).map(id => ag.list[id]);
+    const actors = (data.actors || []).slice();
+    const atPlace = all.filter(a => a.alive && a.place === data.place).sort((a, b) => a.id < b.id ? -1 : 1);
+    const witnesses = [];
+    const seen = {};
+    atPlace.forEach(a => {
+      if (witnesses.length >= 20) return;
+      if (seen[a.id]) return;
+      seen[a.id] = true;
+      witnesses.push(a.id);
+    });
+    const rec = {
+      id: 'ev' + (++ag.eventSeq),
+      t: SIM.ensure(state).T,
+      type: data.type,
+      place: data.place,
+      actors: actors,
+      resources: data.resources || {},
+      witnesses: witnesses,
+      note: data.note || ''
+    };
+    ag.journal.push(rec);
+    if (ag.journal.length > 1200) ag.journal.splice(0, ag.journal.length - 1200);
+    const touched = {};
+    actors.concat(witnesses).forEach(id => {
+      if (touched[id]) return;
+      touched[id] = true;
+      remember(ag.list[id], rec);
+    });
+    // Общий индекс — проекция события, а не второй источник правды.
+    // В headless-проверках INDEX не загружен; тогда работает только журнал.
+    try {
+      if (typeof INDEX !== 'undefined' && INDEX && typeof INDEX.add === 'function' && state.run) {
+        const names = actors.map(id => ag.list[id] && ag.list[id].name).filter(Boolean);
+        INDEX.add({
+          id: 'ag-' + rec.id,
+          run: state.run,
+          t: rec.t,
+          type: rec.type,
+          place: rec.place,
+          action: rec.type + (rec.place ? ' · ' + rec.place : ''),
+          personIds: actors.slice(),
+          peopleRu: names,
+          witnesses: witnesses.slice(),
+          visibility: witnesses.length ? 'witness' : 'public',
+          source: 'agent',
+          truth: 'true'
+        }, state).catch(function () { });
+      }
+    } catch (err) { /* индекс — каталог, не библиотека */ }
+    return rec;
+  }
+
   function makeAgent(state, id, name, role, work, home, seed) {
     const rng = SIM.rng(state, 'npc');
     const schedule = ROLE_SCHEDULE[role] || DEFAULT_SCHEDULE;
@@ -221,9 +287,20 @@ const AGENTS = (() => {
   }
 
   function eat(state, a, venue) {
+    const econ = (typeof ECON !== 'undefined' && ECON);
     const cost = venue === 'tavern' ? 4 : 3;
     moveTo(state, a, venue);
-    if (a.money >= cost) {
+    if (econ) {
+      const sale = ECON.buyBread(state, a, venue, 1);
+      if (!sale.ok) {
+        a.needs.morale = clamp(a.needs.morale - 1, 0, 100);
+        a.actions.idle++;
+        a.lastAction = 'hungry';
+        a.intent = 'eat';
+        addEvent(a, 'no-food', { venue: venue, reason: sale.reason });
+        return;
+      }
+    } else if (a.money >= cost) {
       a.money -= cost;
       payTo(state, a, venue, cost);
     } else {
@@ -242,7 +319,8 @@ const AGENTS = (() => {
 
   function drink(state, a) {
     moveTo(state, a, 'tavern');
-    if (a.money >= 1) { a.money -= 1; payTo(state, a, 'tavern', 1); }
+    const econ = (typeof ECON !== 'undefined' && ECON);
+    if (!econ && a.money >= 1) { a.money -= 1; payTo(state, a, 'tavern', 1); }
     a.needs.hydration = clamp(a.needs.hydration + 45, 0, 100);
     a.drinks++;
     a.actions.drink++;
@@ -260,15 +338,22 @@ const AGENTS = (() => {
 
   function work(state, a, dt) {
     const h = Math.max(1, Math.round(dt || 1));
+    const econ = (typeof ECON !== 'undefined' && ECON);
     moveTo(state, a, a.work);
-    a.money += a.wage * h;
-    a.earned += a.wage * h;
+    let paid;
+    if (econ) {
+      paid = ECON.payWage(state, a, h);
+    } else {
+      paid = a.wage * h;
+      a.money += paid;
+      a.earned += paid;
+    }
     a.workHours += h;
     a.actions.work += h;
-    a.needs.morale = clamp(a.needs.morale + 0.5 * h, 0, 100);
+    a.needs.morale = clamp(a.needs.morale + (econ ? (paid > 0 ? 0.5 : -1) : 0.5) * h, 0, 100);
     a.lastAction = 'work';
     a.intent = 'work';
-    addEvent(a, 'work', { pay: a.wage * h });
+    addEvent(a, 'work', { pay: paid });
   }
 
   function socialize(state, a, hour) {
@@ -364,6 +449,7 @@ const AGENTS = (() => {
   // L2/L3: один агрегированный блок вместо почасового решения.
   function coarseStep(state, a, hour, T, hours) {
     const h = clamp(Math.round(hours || 1), 1, 24);
+    const econ = (typeof ECON !== 'undefined' && ECON);
     a.T = T;
     // Дробим крупный блок: нельзя вычесть суточный голод до того, как
     // персонаж успел поесть. Внутри блока — те же правила, но крупным шагом.
@@ -378,16 +464,27 @@ const AGENTS = (() => {
         addEvent(a, 'die', {});
         return;
       }
-      if (a.money >= mealCost) {
+      let fed = true;
+      if (econ) {
+        fed = ECON.buyBread(state, a, 'tavern', 1).ok;
+      } else if (a.money >= mealCost) {
         a.money -= mealCost;
         payTo(state, a, 'tavern', mealCost);
       } else {
         a.money = 0;
         a.needs.morale = clamp(a.needs.morale - 1, 0, 100);
+        // старый офлайн-режим: еда всё равно считается, иначе 20-агентный
+        // эксперимент менял бы эталон; в экономике сытость только за хлеб.
       }
-      a.needs.satiety = clamp(a.needs.satiety + 42, 0, 100);
+      if (!econ || fed) {
+        a.needs.satiety = clamp(a.needs.satiety + 42, 0, 100);
+        a.meals++;
+      }
+      if (econ && !fed) {
+        a.actions.idle++;
+        addEvent(a, 'no-food', { venue: 'tavern' });
+      }
       a.needs.hydration = clamp(a.needs.hydration + 45, 0, 100);
-      a.meals++;
       a.drinks++;
     }
 
@@ -397,8 +494,12 @@ const AGENTS = (() => {
 
     const worked = clamp(Math.round(h / 3), 1, 10);
     a.workHours += worked;
-    a.money += a.wage * worked;
-    a.earned += a.wage * worked;
+    if (econ) {
+      ECON.payWage(state, a, worked);
+    } else {
+      a.money += a.wage * worked;
+      a.earned += a.wage * worked;
+    }
     a.place = worked >= 4 ? a.work : a.home;
     a.sleeping = false;
     a.lastAction = 'coarse';
@@ -515,7 +616,7 @@ const AGENTS = (() => {
     POP_MAX: POP_MAX,
     L0_MAX: L0_MAX, L1_MAX: L1_MAX, L2_MAX: L2_MAX,
     ensure: ensure, ids: ids, step: step, lodTick: lodTick,
-    setLevel: setLevel, summary: summary, ledger: ledger,
+    setLevel: setLevel, summary: summary, ledger: ledger, event: event,
     count: function (state) { return ids(state).length; }
   };
 })();

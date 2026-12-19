@@ -742,6 +742,11 @@ const DB = (() => {
       }
       if (!Array.isArray(s.agents.daily)) issues.push('дневные срезы агентов — не список');
     }
+    if (typeof ECON !== 'undefined' && ECON && s.econ) {
+      if (s.econ.v !== ECON.VERSION) issues.push('версия экономики ' + s.econ.v);
+      if (!s.econ.town || !Number.isFinite(Number(s.econ.town.money)) || Number(s.econ.town.money) < 0) issues.push('казна вне диапазона');
+      if (!s.econ.stock || !Number.isFinite(Number(s.econ.stock.grain)) || !Number.isFinite(Number(s.econ.stock.bread))) issues.push('запасы вне диапазона');
+    }
     return { ok: issues.length === 0, issues };
   }
 
