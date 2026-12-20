@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-i18n="ui.doc.title">Chronika — a record of someone else's life</title>
-<meta name="description" content="Chronika is a historical simulation game with a narrator: the engine runs the world and the AI describes each turn. Pollinations BYOP sign-in; offline mode needs no key." data-i18n-content="ui.doc.desc">
+<meta name="description" content="One-file historical survival RPG: a deterministic engine runs a living town of 600 people with its market, mill and bakery, and Pollinations narrates each turn. RU/EN, offline." data-i18n-content="ui.doc.desc">
+<!-- Catalogue and social preview: the same strings as the description, plus the game screen. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Chronika">
+<meta property="og:title" content="Chronika — a record of someone else's life" data-i18n-content="ui.doc.title">
+<meta property="og:description" content="One-file historical survival RPG: a deterministic engine runs a living town of 600 people with its market, mill and bakery, and Pollinations narrates each turn. RU/EN, offline." data-i18n-content="ui.doc.desc">
+<meta property="og:image" content="screenshot.png">
+<meta property="og:url" content="https://agapovpavel387-code.github.io/chronika/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Chronika — a record of someone else's life" data-i18n-content="ui.doc.title">
+<meta name="twitter:description" content="One-file historical survival RPG: a deterministic engine runs a living town of 600 people with its market, mill and bakery, and Pollinations narrates each turn. RU/EN, offline." data-i18n-content="ui.doc.desc">
+<meta name="twitter:image" content="screenshot.png">
 <script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.68/dist/connect.js"></script>
 <style>/* ============================================================
    Хроника — визуальная система «восковая табличка и бронза»
@@ -41,6 +52,13 @@ body{
   -webkit-font-smoothing:antialiased;
   background-image:radial-gradient(1200px 600px at 50% -200px, #14110c 0%, #0f0e0c 60%);
 }
+/* Атмосфера: мягкая виньетка поверх полотна, но под шапкой и доком.
+   Только затемнение по краям — без «стеклянных» эффектов. */
+body::after{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:12;
+  background:radial-gradient(132% 100% at 50% 34%, rgba(0,0,0,0) 56%, rgba(0,0,0,.44) 100%);
+}
+::selection{background:rgba(192,138,62,.3);color:#fff}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .skip{position:absolute;left:-999px;top:0;background:var(--bronze);color:#1a1409;padding:8px 14px;z-index:50}
 .skip:focus{left:8px;top:8px}
@@ -77,6 +95,9 @@ body{
 .clockbox{text-align:right}
 .clock{font-family:var(--mono);font-size:13px;color:var(--ink);letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .weather{font-family:var(--sans);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);margin-top:3px}
+/* Прожитая часть суток: тонкая полоска под часами. */
+.dayline{position:relative;width:128px;height:2px;background:#211d16;margin:7px 0 0 auto;overflow:hidden}
+#dayfill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--bronze-deep),var(--bronze));transition:width .6s ease}
 .modebox{
   display:flex;align-items:center;gap:8px;
   border:1px solid var(--line);
@@ -165,6 +186,27 @@ body{
 
 /* ---------- Карточки состояния ---------- */
 .card{border:1px solid var(--line-soft);padding:12px 12px 14px;margin-bottom:12px;background:linear-gradient(180deg,#14120e,#12100c)}
+.card{transition:border-color .25s ease}
+.card:hover{border-color:#322a1e}
+/* ---------- Карта города ----------
+   Схема строится из связей мест пака: 12 точек канона и круговая раскладка
+   для миров сценария, где id другие. Подписи — только текущее место. */
+.townmap{margin:2px 0 8px}
+.townmap svg{display:block;width:100%;height:auto;overflow:visible}
+.townmap .road{stroke:#282318;stroke-width:.8}
+.townmap .road.hot{stroke:var(--bronze-deep);stroke-width:1.1}
+.townmap .node{cursor:pointer;outline:none}
+.townmap .node rect{fill:#221e16;stroke:#38301f;stroke-width:.7;transition:fill .2s,stroke .2s,opacity .2s}
+.townmap .node.near rect{fill:#2a2216;stroke:var(--bronze-deep);stroke-width:1}
+.townmap .node.far rect{opacity:.5}
+.townmap .node.here{cursor:default}
+.townmap .node.here rect{fill:var(--bronze);stroke:var(--bronze-bright)}
+.townmap .node.near:hover rect,.townmap .node.far:hover rect{fill:var(--bronze-deep);stroke:var(--bronze);opacity:1}
+.townmap .node:focus-visible rect{stroke:var(--bronze-bright);stroke-width:1.6}
+.townmap .halo{fill:none;stroke:var(--bronze);stroke-width:.6;opacity:.4;animation:breath 3.6s ease-in-out infinite}
+@keyframes breath{0%,100%{opacity:.1}50%{opacity:.5}}
+.map-cap{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-family:var(--sans);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-mute);margin-top:2px}
+.map-cap b{font-family:var(--serif);font-size:13px;letter-spacing:0;text-transform:none;color:var(--bronze);font-weight:600;text-align:right}
 .card h2{
   font-family:var(--sans);
   font-size:10px;
@@ -201,10 +243,18 @@ body{
 .know .empty{color:var(--ink-mute);font-style:italic}
 
 /* ---------- Хроника ---------- */
+/* ---------- Сцена: где вы и как выглядит час ---------- */
+.scene{padding:26px 36px 16px;max-width:760px;margin:0 auto;width:100%;border-bottom:1px solid var(--line-soft)}
+.scene-name{font-family:var(--serif);font-size:21px;line-height:1.2;letter-spacing:-.01em;font-weight:600;color:var(--ink)}
+.scene-meta{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:7px;font-family:var(--sans);font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-mute)}
+.scene-meta .tod{color:var(--bronze)}
+.scene-meta .dots{display:inline-flex;gap:3px;align-items:center}
+.scene-meta .dots i{display:block;width:4px;height:5px;background:#302a20}
+.scene-meta .dots i.on{background:var(--rust)}
+
 .chronicle{
   /* --dock-h задаёт скрипт по фактической высоте нижнего дока */
-  padding:28px 36px calc(var(--dock-h,150px) + 28px);
-  max-width:760px;
+  padding:22px 36px calc(var(--dock-h,150px) + 28px);  max-width:760px;
   margin:0 auto;
   width:100%;
   flex:1 1 auto;
@@ -247,6 +297,17 @@ figure.frame figcaption{display:flex;justify-content:space-between;align-items:b
 
 .empty-state{border:1px dashed var(--line);padding:28px;text-align:center;color:var(--ink-dim);font-family:var(--sans);font-size:13px}
 .empty-state strong{display:block;font-family:var(--serif);font-size:20px;color:var(--ink);margin-bottom:6px;font-weight:600}
+/* Первый экран не должен быть тупиком: три шага прямо в пустой записи. */
+.empty-state .starters{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:18px;padding-top:16px;border-top:1px dashed var(--line-soft)}
+.empty-state .starters-lab{flex:1 0 100%;font-family:var(--sans);font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-mute);margin-bottom:2px}
+.empty-state .starters .chip{color:var(--bronze);border-color:var(--bronze-deep)}
+.empty-state .starters .chip:hover{color:var(--ink);border-color:var(--bronze)}
+/* Разделитель дней в хронике. */
+.day-sep{display:flex;align-items:center;gap:12px;margin:2px 0 22px;font-family:var(--sans);font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--bronze-deep)}
+.day-sep::before,.day-sep::after{content:"";flex:1;height:1px;background:var(--line-soft)}
+.day-sep span{white-space:nowrap}
+.entry .stamp b{transition:color .2s ease}
+.entry:hover .stamp b{color:var(--bronze-bright)}
 
 /* ---------- Док ввода ---------- */
 .dock{
@@ -283,6 +344,12 @@ figure.frame figcaption{display:flex;justify-content:space-between;align-items:b
 }
 .chip:hover{color:var(--ink);border-color:var(--bronze-deep)}
 .chip:focus-visible{outline:2px solid var(--bronze);outline-offset:1px}
+/* Улицы: соседние места прямо у поля ввода — шаг в один клик. */
+.streets{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:7px auto 0;max-width:760px}
+.street{font-family:var(--sans);font-size:11px;letter-spacing:.02em;color:var(--bronze);background:transparent;border:1px solid var(--bronze-deep);padding:4px 9px;cursor:pointer;transition:color .15s,background .15s,border-color .15s}
+.street:hover{color:#171006;background:var(--bronze);border-color:var(--bronze)}
+.street:focus-visible{outline:2px solid var(--bronze);outline-offset:1px}
+.street.none{border-style:dashed;border-color:var(--line-soft);color:var(--ink-mute);cursor:default}
 
 /* ---------- Пульт ---------- */
 .panel-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
@@ -296,6 +363,9 @@ table.ledger .neg{color:#c4735d}
 table.ledger .pos{color:var(--olive)}
 .kv{display:grid;grid-template-columns:1fr auto;gap:3px 10px;font-family:var(--sans);font-size:12px;color:var(--ink-dim);margin:8px 0}
 .kv b{font-family:var(--mono);font-weight:400;color:var(--ink);font-variant-numeric:tabular-nums}
+/* Пульс города: цифры экономики, которые считает движок. */
+.pulse .kv{margin:6px 0 0}
+.pulse .note{margin-top:10px;padding-top:8px;border-top:1px dotted var(--line-soft)}
 .panel-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .note{font-family:var(--sans);font-size:11px;line-height:1.5;color:var(--ink-mute);margin:8px 0 0}
 .badge{display:inline-block;font-family:var(--sans);font-size:9px;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--bronze-deep);color:var(--bronze);padding:2px 6px;margin-bottom:8px}
@@ -452,6 +522,8 @@ body.scenario-open{overflow:hidden}
   .entry{padding-left:0}
   .entry .stamp{position:static;width:auto;text-align:left;margin-bottom:4px}
   .entry .stamp b{display:inline;margin-right:6px}
+  .scene{padding:16px 16px 12px}
+  .streets{gap:5px}
   .dock{padding:14px}
   .composer input{font-size:16px}
 }
@@ -492,6 +564,7 @@ body.scenario-open{overflow:hidden}
   <div class="clockbox">
     <div class="clock" id="clock">day 1, 08:20</div>
     <div class="weather" id="weather">clear, hot</div>
+    <div class="dayline" aria-hidden="true"><span id="dayfill"></span></div>
   </div>
 
   <div class="modebox">
@@ -512,6 +585,13 @@ body.scenario-open{overflow:hidden}
 <main class="grid">
   <aside class="col-left" aria-label="Hero status" data-i18n-aria="ui.aria.hero">
     <section class="card">
+      <h2 data-i18n="ui.map.title">The town</h2>
+      <div id="townmap" class="townmap" role="group" data-i18n-aria="ui.map.aria"></div>
+      <div class="map-cap"><span data-i18n="ui.map.here">you are here</span><b id="mapHere"></b></div>
+      <p class="hint" data-i18n="ui.map.hint">Click a point or a street: a step takes twenty-five minutes.</p>
+    </section>
+
+    <section class="card">
       <h2 data-i18n="ui.card.body">Health</h2>
       <div id="needs" class="gauges"></div>
       <p class="hint" id="conditionHint"></p>
@@ -527,9 +607,16 @@ body.scenario-open{overflow:hidden}
       <h2 data-i18n="ui.card.know">Know</h2>
       <div id="know" class="know"></div>
     </section>
+
+    <section class="card">
+      <h2 data-i18n="ui.pulse.title">Town pulse</h2>
+      <div id="pulse" class="pulse"></div>
+    </section>
   </aside>
 
   <section class="col-center">
+    <div class="scene" id="scene"></div>
+
     <div class="chronicle" id="chronicle" aria-live="polite" aria-label="Chronika of events" data-i18n-aria="ui.aria.chronicle"></div>
 
     <div class="dock">
@@ -540,6 +627,7 @@ body.scenario-open{overflow:hidden}
         <button class="btn write" id="send" type="submit" data-i18n="ui.btn.write">Write</button>
       </form>
       <div class="chips" id="chips" aria-label="Action suggestions" data-i18n-aria="ui.aria.chips"></div>
+      <div class="streets" id="streets" data-i18n-aria="ui.map.aria"></div>
     </div>
   </section>
 
@@ -762,7 +850,7 @@ const I18N = (() => {
 I18N.add({
   en: {
     'ui.doc.title': 'Chronika — a record of someone else\'s life',
-    'ui.doc.desc': 'Chronika is a historical simulation game with a narrator: the engine runs the world and the AI describes each turn. Pollinations BYOP sign-in; offline mode needs no key.',
+    'ui.doc.desc': 'One-file historical survival RPG: a deterministic engine runs a living town of 600 people with its market, mill and bakery, and Pollinations narrates each turn. RU/EN, offline.',
     'ui.skip': 'Skip to the action input',
     'ui.brand': 'Chronika',
     'ui.tagline': 'a record of someone else\'s life',
@@ -777,6 +865,11 @@ I18N.add({
     'ui.card.body': 'Health',
     'ui.card.inv': 'Inventory',
     'ui.card.know': 'Know',
+    'ui.map.title': 'The town',
+    'ui.map.here': 'you are here',
+    'ui.map.hint': 'Click a point or a street: a step takes twenty-five minutes.',
+    'ui.map.aria': 'Streets and places of the town',
+    'ui.pulse.title': 'Town pulse',
     'ui.money.label': 'Purse',
     'ui.money.unit': 'deniers',
     'ui.action.label': 'What you do',
@@ -789,7 +882,7 @@ I18N.add({
   },
   ru: {
     'ui.doc.title': 'Хроника — запись чужой жизни',
-    'ui.doc.desc': 'Хроника — историческая игра-симуляция с рассказчиком: движок считает мир, а ИИ описывает ход. Вход через Pollinations BYOP, офлайн-режим без ключа.',
+    'ui.doc.desc': 'Историческая RPG выживания в одном файле: детерминированный движок ведёт живой город на 600 человек с рынком, мельницей и пекарней, а Pollinations описывает каждый ход. RU/EN, офлайн.',
     'ui.skip': 'Перейти к вводу действия',
     'ui.brand': 'Хроника',
     'ui.tagline': 'запись чужой жизни',
@@ -804,6 +897,11 @@ I18N.add({
     'ui.card.body': 'Тело',
     'ui.card.inv': 'При себе',
     'ui.card.know': 'Что вы знаете',
+    'ui.map.title': 'Город',
+    'ui.map.here': 'вы здесь',
+    'ui.map.hint': 'Клик по точке или улице — шаг занимает двадцать пять минут.',
+    'ui.map.aria': 'Улицы и места города',
+    'ui.pulse.title': 'Пульс города',
     'ui.money.label': 'Кошель',
     'ui.money.unit': 'денье',
     'ui.action.label': 'Что вы делаете',
@@ -824,6 +922,128 @@ try {
     I18N.applyDom();
   }
 } catch (e) { /* разметки ещё нет — применит UI при загрузке */ }
+
+
+/* ---- 00z.contracts.js ---- */
+/* ---- 00z.contracts.js (generated by tools/kernel_contracts_embed.mjs; do not edit) ---- */
+var KERNEL_CONTRACTS = {"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://chronicle.local/contracts/kernel/kernel.schema.json","title":"Chronicle Interaction Kernel Contracts","description":"Machine-readable contract bundle for the Interaction Kernel.","version":"1.0.0","$defs":{"Id":{"type":"string","pattern":"^[a-z][a-z0-9_-]{1,63}$"},"GameTime":{"type":"integer","minimum":0},"SubjectRef":{"type":"object","properties":{"kind":{"type":"string","enum":["person","household","firm","town","foreign","community","none","place"]},"id":{"type":"string","pattern":"^[a-z][a-z0-9_-]{1,63}$"}},"required":["kind","id"],"additionalProperties":false},"Claim":{"type":"object","properties":{"subject":{"$ref":"#/$defs/SubjectRef"},"share":{"type":["number","null"],"minimum":0,"maximum":1},"basis":{"type":"string","enum":["ownership","law","custom","contract"]}},"required":["subject","share","basis"],"additionalProperties":false},"Title":{"type":"object","properties":{"regime":{"type":"string","enum":["private","joint","communal","public","unowned"]},"status":{"type":"string","enum":["clear","disputed"]},"claims":{"type":"array","items":{"$ref":"#/$defs/Claim"}}},"required":["regime","status","claims"],"additionalProperties":false},"Evidence":{"type":"object","properties":{"kind":{"type":"string","enum":["witness","document","record","custom"]},"ref":{"type":"string","pattern":"^[a-z][a-z0-9_-]{1,63}$"},"weight":{"type":"number","minimum":0,"maximum":1}},"required":["kind","ref","weight"],"additionalProperties":false},"Authorization":{"type":"object","properties":{"mode":{"type":"string","enum":["consent","right","contract","law","custom","none","not_applicable"]},"reference":{"type":["string","null"],"pattern":"^[a-z][a-z0-9_-]{1,63}$"}},"required":["mode","reference"],"additionalProperties":false},"Provenance":{"type":"object","properties":{"cause":{"type":"string","enum":["genesis","migration","production","purchase","gift","theft","service","access","law"]},"ref":{"type":["string","null"],"pattern":"^[a-z][a-z0-9_-]{1,63}$"},"atT":{"$ref":"#/$defs/GameTime"}},"required":["cause","ref","atT"],"additionalProperties":false},"Violation":{"type":"object","properties":{"code":{"type":"string","enum":["no_right","no_consent","forbidden","contested","unlawful_transfer"]},"subject":{"$ref":"#/$defs/SubjectRef"},"object":{"type":"string","pattern":"^[a-z][a-z0-9_-]{1,63}$"},"note":{"type":"string"}},"required":["code","subject","object"],"additionalProperties":false},"Event":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"run":{"type":"string"},"seq":{"type":"integer","minimum":1},"atT":{"$ref":"#/$defs/GameTime"},"type":{"type":"string"},"cause":{"type":"string","enum":["purchase","gift","theft","service","production","access","law","migration","other"]},"legality":{"type":"string","enum":["lawful","unlawful","disputed","unknown"]},"actor":{"$ref":"#/$defs/SubjectRef"},"targets":{"type":"array","items":{"$ref":"#/$defs/SubjectRef"}},"placeId":{"$ref":"#/$defs/Id"},"actionId":{"$ref":"#/$defs/Id"},"dealId":{"$ref":"#/$defs/Id"},"effects":{"type":"array","items":{"$ref":"#/$defs/Id"}},"witnesses":{"type":"array","items":{"$ref":"#/$defs/SubjectRef"}},"visibility":{"type":"string","enum":["private","witnesses","place","public"]},"payload":{"type":"object"}},"required":["id","run","seq","atT","type","cause","legality","actor","targets","placeId","actionId","dealId","effects","witnesses","visibility","payload"],"additionalProperties":false},"Posting":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"kind":{"type":"string","enum":["money","quantity"]},"debit":{"$ref":"#/$defs/Id"},"credit":{"$ref":"#/$defs/Id"},"amount":{"type":"number","exclusiveMinimum":0},"unit":{"type":"string"},"currencyId":{"$ref":"#/$defs/Id"},"atT":{"$ref":"#/$defs/GameTime"},"cause":{"type":"string"},"actionId":{"$ref":"#/$defs/Id"},"dealId":{"$ref":"#/$defs/Id"}},"required":["id","kind","debit","credit","amount","unit","atT","cause"],"additionalProperties":false,"allOf":[{"if":{"properties":{"kind":{"const":"money"}},"required":["kind"]},"then":{"required":["currencyId"]}}]},"Account":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"owner":{"$ref":"#/$defs/SubjectRef"},"kind":{"type":"string","enum":["bank","credit","treasury","firm"]},"currencyId":{"$ref":"#/$defs/Id"},"balance":{"type":"number"},"status":{"type":"string","enum":["open","frozen","closed"]}},"required":["id","owner","kind","currencyId","balance","status"],"additionalProperties":false},"Household":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"kind":{"const":"household"},"members":{"type":"array","items":{"$ref":"#/$defs/Id"},"minItems":1},"head":{"$ref":"#/$defs/Id"},"accounts":{"type":"array","items":{"$ref":"#/$defs/Id"}},"inventory":{"type":"array","items":{"$ref":"#/$defs/Id"}},"obligations":{"type":"array","items":{"$ref":"#/$defs/Id"}},"place":{"$ref":"#/$defs/Id"},"customs":{"type":"object"}},"required":["id","kind","members","place"],"additionalProperties":false},"ItemLot":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"goodId":{"$ref":"#/$defs/Id"},"tracking":{"type":"string","enum":["bulk","individual"]},"instanceId":{"$ref":"#/$defs/Id"},"qty":{"type":"number","exclusiveMinimum":0},"unit":{"type":"string","minLength":1},"title":{"$ref":"#/$defs/Title"},"holder":{"$ref":"#/$defs/SubjectRef"},"place":{"$ref":"#/$defs/Id"},"container":{"$ref":"#/$defs/Id"},"rights":{"type":"array","items":{"$ref":"#/$defs/Id"}},"quality":{"type":"number","minimum":0,"maximum":100},"condition":{"type":"number","minimum":0,"maximum":100},"flags":{"type":"array","items":{"type":"string","enum":["stolen","pledged","spoiled","forbidden","contested","reserved"]},"uniqueItems":true},"provenance":{"type":"array","items":{"$ref":"#/$defs/Provenance"}},"createdAtT":{"$ref":"#/$defs/GameTime"},"updatedAtT":{"$ref":"#/$defs/GameTime"},"rev":{"type":"integer","minimum":1}},"required":["id","goodId","tracking","qty","unit","title","holder","place","quality","condition","flags","provenance","createdAtT","updatedAtT"],"additionalProperties":false,"allOf":[{"if":{"properties":{"tracking":{"const":"individual"}},"required":["tracking"]},"then":{"required":["instanceId"],"properties":{"qty":{"const":1}}}},{"if":{"properties":{"tracking":{"const":"bulk"}},"required":["tracking"]},"then":{"not":{"required":["instanceId"]}}}]},"Right":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"subject":{"$ref":"#/$defs/SubjectRef"},"object":{"type":"object","properties":{"kind":{"type":"string","enum":["itemLot","resourceNode","place","entity"]},"id":{"$ref":"#/$defs/Id"}},"required":["kind","id"],"additionalProperties":false},"kind":{"type":"string","enum":["title","possession","use","consume","access","transfer","exclude","pledge","inherit","tax"]},"scope":{"type":"string","enum":["object","place","quantity","time"]},"validFromT":{"$ref":"#/$defs/GameTime"},"validToT":{"$ref":"#/$defs/GameTime"},"basis":{"type":"string","enum":["ownership","contract","law","custom","permission"]},"constraints":{"type":"object","properties":{"maxQuantity":{"type":"number","exclusiveMinimum":0},"placeId":{"$ref":"#/$defs/Id"},"purpose":{"type":"string"}},"additionalProperties":false},"sourceRef":{"$ref":"#/$defs/Id"}},"required":["id","subject","object","kind","scope","validFromT","basis","constraints"],"additionalProperties":false},"Action":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"operationId":{"$ref":"#/$defs/Id"},"kind":{"type":"string","minLength":1},"actor":{"$ref":"#/$defs/SubjectRef"},"targets":{"type":"array","items":{"$ref":"#/$defs/SubjectRef"}},"placeId":{"$ref":"#/$defs/Id"},"atT":{"$ref":"#/$defs/GameTime"},"state":{"type":"string","enum":["declared","resolved","failed","cancelled"]},"intent":{"type":"string","minLength":1},"params":{"type":"object"}},"required":["id","operationId","kind","actor","targets","placeId","atT","state","intent"],"additionalProperties":false},"ActionResult":{"type":"object","properties":{"actionId":{"$ref":"#/$defs/Id"},"ok":{"type":"boolean"},"failureCode":{"type":"string","enum":["E_SCHEMA","E_NOT_FOUND","E_QUANTITY","E_STATE","E_RIGHT","E_DUPLICATE","E_ATOMIC","E_MIGRATION"]},"effects":{"type":"array","items":{"type":"object"}},"events":{"type":"array","items":{"$ref":"#/$defs/Event"}},"violations":{"type":"array","items":{"$ref":"#/$defs/Violation"}},"timeSpent":{"type":"integer","minimum":0}},"required":["actionId","ok","effects","events","violations","timeSpent"],"additionalProperties":false,"allOf":[{"if":{"properties":{"ok":{"const":false}},"required":["ok"]},"then":{"required":["failureCode"],"properties":{"effects":{"maxItems":0}}}}]},"Deal":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"type":{"type":"string","enum":["exchange","gift","service","credit","lease","employment","composite"]},"parties":{"type":"array","items":{"$ref":"#/$defs/SubjectRef"},"minItems":1},"components":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string","enum":["transfer","payment","service","access","obligation"]},"payload":{"type":"object"}},"required":["kind","payload"],"additionalProperties":false},"minItems":1},"terms":{"type":"object"},"state":{"type":"string","enum":["proposed","accepted","in_performance","performed","breached","cancelled"]},"createdAtT":{"$ref":"#/$defs/GameTime"},"performedAtT":{"$ref":"#/$defs/GameTime"},"provenance":{"type":"array","items":{"$ref":"#/$defs/Provenance"}}},"required":["id","type","parties","components","state","createdAtT","provenance"],"additionalProperties":false},"Contract":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"dealId":{"$ref":"#/$defs/Id"},"form":{"type":"string","enum":["oral","written","implicit"]},"clauses":{"type":"array","items":{"type":"object"},"minItems":1},"validFromT":{"$ref":"#/$defs/GameTime"},"validToT":{"$ref":"#/$defs/GameTime"},"evidence":{"type":"array","items":{"$ref":"#/$defs/Evidence"}},"enforcement":{"type":"string","enum":["none","reputation","law","guild","private"]}},"required":["id","dealId","form","clauses","validFromT","evidence","enforcement"],"additionalProperties":false},"Obligation":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"contractId":{"$ref":"#/$defs/Id"},"debtor":{"$ref":"#/$defs/SubjectRef"},"creditor":{"$ref":"#/$defs/SubjectRef"},"object":{"type":"object"},"dueAtT":{"$ref":"#/$defs/GameTime"},"state":{"type":"string","enum":["pending","due","fulfilled","breached","waived"]},"performance":{"type":"object"}},"required":["id","contractId","debtor","creditor","object","state"],"additionalProperties":false},"Effect":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"kind":{"type":"string","minLength":1},"actor":{"$ref":"#/$defs/SubjectRef"},"target":{"$ref":"#/$defs/SubjectRef"},"object":{"$ref":"#/$defs/Id"},"quantity":{"type":["number","null"],"exclusiveMinimum":0},"unit":{"type":["string","null"]},"authorization":{"oneOf":[{"$ref":"#/$defs/Authorization"},{"type":"null"}]},"context":{"type":"object","properties":{"actionId":{"$ref":"#/$defs/Id"},"dealId":{"type":["string","null"],"pattern":"^[a-z][a-z0-9_-]{1,63}$"},"contractId":{"type":["string","null"],"pattern":"^[a-z][a-z0-9_-]{1,63}$"}},"required":["actionId"],"additionalProperties":false},"payload":{"type":"object"}},"required":["id","kind","actor","target","object","quantity","unit","context","payload"],"additionalProperties":false},"EffectByKind":{"allOf":[{"$ref":"#/$defs/Effect"},{"oneOf":[{"properties":{"kind":{"const":"CreateLot"},"payload":{"$ref":"#/$defs/PayloadCreateLot"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"DestroyLot"},"payload":{"$ref":"#/$defs/PayloadDestroyLot"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"TransferPossession"},"payload":{"$ref":"#/$defs/PayloadTransferPossession"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"TransferTitle"},"payload":{"$ref":"#/$defs/PayloadTransferTitle"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"Consume"},"payload":{"$ref":"#/$defs/PayloadConsume"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"Produce"},"payload":{"$ref":"#/$defs/PayloadProduce"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"ChangeQuality"},"payload":{"$ref":"#/$defs/PayloadChangeQuality"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"ChangeNeed"},"payload":{"$ref":"#/$defs/PayloadChangeNeed"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"ChangeHealth"},"payload":{"$ref":"#/$defs/PayloadChangeHealth"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"ChangeReputation"},"payload":{"$ref":"#/$defs/PayloadChangeReputation"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"Learn"},"payload":{"$ref":"#/$defs/PayloadLearn"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"CreateDeal"},"payload":{"$ref":"#/$defs/PayloadCreateDeal"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"UpdateDeal"},"payload":{"$ref":"#/$defs/PayloadUpdateDeal"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"CreateObligation"},"payload":{"$ref":"#/$defs/PayloadCreateObligation"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"FulfillObligation"},"payload":{"$ref":"#/$defs/PayloadFulfillObligation"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"BreachObligation"},"payload":{"$ref":"#/$defs/PayloadBreachObligation"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"CreateEntity"},"payload":{"$ref":"#/$defs/PayloadCreateEntity"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"UpdateEntity"},"payload":{"$ref":"#/$defs/PayloadUpdateEntity"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"SpawnResource"},"payload":{"$ref":"#/$defs/PayloadSpawnResource"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"ConsumeResource"},"payload":{"$ref":"#/$defs/PayloadConsumeResource"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"GrantRight"},"payload":{"$ref":"#/$defs/PayloadGrantRight"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"RevokeRight"},"payload":{"$ref":"#/$defs/PayloadRevokeRight"}},"required":["kind","payload"]},{"properties":{"kind":{"const":"Posting"},"payload":{"$ref":"#/$defs/PayloadPosting"}},"required":["kind","payload"]}]}]},"EntityRecord":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"},"kind":{"type":"string","enum":["person","household","firm","town","foreign","community"]},"status":{"type":"string","enum":["stub","active","archived"]},"seed":{"type":"integer"},"profileVersion":{"type":"integer","minimum":1},"identity":{"type":"object","properties":{"name":{"type":"string","minLength":1},"role":{"type":"string"},"placeId":{"$ref":"#/$defs/Id"}},"required":["name","role","placeId"],"additionalProperties":false},"profile":{"type":"object","properties":{"appearance":{"type":["string","object"]},"voice":{"type":"string"},"manner":{"type":"string"},"biography":{"type":"string"},"habits":{"type":"array","items":{"type":"string"}}},"required":["appearance","voice","manner","biography","habits"],"additionalProperties":false},"simulation":{"type":"object"},"provenance":{"type":"string","enum":["explicit","inferred","generated"]},"generator":{"type":"string"},"generatorVersion":{"type":"string"},"createdAtT":{"$ref":"#/$defs/GameTime"},"updatedAtT":{"$ref":"#/$defs/GameTime"},"hash":{"type":"string","pattern":"^[a-f0-9]{16,64}$"},"firstSeenAtT":{"$ref":"#/$defs/GameTime"}},"required":["id","kind","status","seed","profileVersion","identity","profile","simulation","provenance","createdAtT","updatedAtT","hash"],"additionalProperties":false},"PortraitRecord":{"type":"object","properties":{"entityId":{"$ref":"#/$defs/Id"},"profileVersion":{"type":"integer","minimum":1},"profileHash":{"type":"string","pattern":"^[a-f0-9]{16,64}$"},"seed":{"type":"integer"},"promptHash":{"type":"string","pattern":"^[a-f0-9]{16,64}$"},"generator":{"type":"string"},"generatorVersion":{"type":"string"},"mimeType":{"type":"string","enum":["image/png","image/jpeg","image/webp"]},"blobRef":{"type":"string","minLength":1},"createdAtT":{"$ref":"#/$defs/GameTime"}},"required":["entityId","profileVersion","profileHash","seed","promptHash","generator","generatorVersion","mimeType","blobRef","createdAtT"],"additionalProperties":false},"PayloadCreateLot":{"type":"object","properties":{"lot":{"$ref":"#/$defs/ItemLot"},"source":{"type":"object","properties":{"kind":{"type":"string","enum":["production","resource","genesis","migration","purchase","gift"]},"ref":{"type":["string","null"],"pattern":"^[a-z][a-z0-9_-]{1,63}$"}},"required":["kind","ref"],"additionalProperties":false}},"required":["lot","source"],"additionalProperties":false},"PayloadDestroyLot":{"type":"object","properties":{"lotId":{"$ref":"#/$defs/Id"},"qty":{"type":"number","exclusiveMinimum":0},"reason":{"type":"string"}},"required":["lotId","qty","reason"],"additionalProperties":false},"PayloadTransferPossession":{"type":"object","properties":{"lotId":{"$ref":"#/$defs/Id"},"from":{"$ref":"#/$defs/SubjectRef"},"to":{"$ref":"#/$defs/SubjectRef"},"qty":{"type":"number","exclusiveMinimum":0},"place":{"$ref":"#/$defs/Id"},"container":{"$ref":"#/$defs/Id"}},"required":["lotId","from","to","qty"],"additionalProperties":false},"PayloadTransferTitle":{"type":"object","properties":{"lotId":{"$ref":"#/$defs/Id"},"from":{"$ref":"#/$defs/SubjectRef"},"to":{"$ref":"#/$defs/SubjectRef"},"qty":{"type":"number","exclusiveMinimum":0}},"required":["lotId","from","to","qty"],"additionalProperties":false},"PayloadConsume":{"type":"object","properties":{"lotId":{"$ref":"#/$defs/Id"},"qty":{"type":"number","exclusiveMinimum":0},"need":{"type":"string"}},"required":["lotId","qty","need"],"additionalProperties":false},"PayloadProduce":{"type":"object","properties":{"recipeId":{"$ref":"#/$defs/Id"},"inputs":{"type":"array","items":{"type":"object","properties":{"lotId":{"$ref":"#/$defs/Id"},"qty":{"type":"number","exclusiveMinimum":0}},"required":["lotId","qty"],"additionalProperties":false}},"outputs":{"type":"array","items":{"type":"object","properties":{"goodId":{"$ref":"#/$defs/Id"},"qty":{"type":"number","exclusiveMinimum":0},"unit":{"type":"string"}},"required":["goodId","qty","unit"],"additionalProperties":false}}},"required":["recipeId","inputs","outputs"],"additionalProperties":false},"PayloadChangeQuality":{"type":"object","properties":{"objectId":{"$ref":"#/$defs/Id"},"quality":{"type":"number","minimum":0,"maximum":100},"condition":{"type":"number","minimum":0,"maximum":100}},"required":["objectId"],"additionalProperties":false},"PayloadChangeNeed":{"type":"object","properties":{"subjectId":{"$ref":"#/$defs/Id"},"need":{"type":"string"},"delta":{"type":"number"}},"required":["subjectId","need","delta"],"additionalProperties":false},"PayloadChangeHealth":{"type":"object","properties":{"subjectId":{"$ref":"#/$defs/Id"},"delta":{"type":"number"},"cause":{"type":"string"}},"required":["subjectId","delta","cause"],"additionalProperties":false},"PayloadChangeReputation":{"type":"object","properties":{"subjectId":{"$ref":"#/$defs/Id"},"targetId":{"$ref":"#/$defs/Id"},"delta":{"type":"number"},"cause":{"type":"string"}},"required":["subjectId","targetId","delta","cause"],"additionalProperties":false},"PayloadLearn":{"type":"object","properties":{"subjectId":{"$ref":"#/$defs/Id"},"fact":{"type":"object"}},"required":["subjectId","fact"],"additionalProperties":false},"PayloadCreateDeal":{"type":"object","properties":{"deal":{"$ref":"#/$defs/Deal"}},"required":["deal"],"additionalProperties":false},"PayloadUpdateDeal":{"type":"object","properties":{"dealId":{"$ref":"#/$defs/Id"},"patch":{"type":"object"},"expectedState":{"type":"string","enum":["proposed","accepted","in_performance","performed","breached","cancelled"]}},"required":["dealId","patch","expectedState"],"additionalProperties":false},"PayloadCreateObligation":{"type":"object","properties":{"obligation":{"$ref":"#/$defs/Obligation"}},"required":["obligation"],"additionalProperties":false},"PayloadFulfillObligation":{"type":"object","properties":{"obligationId":{"$ref":"#/$defs/Id"},"performance":{"type":"object"}},"required":["obligationId","performance"],"additionalProperties":false},"PayloadBreachObligation":{"type":"object","properties":{"obligationId":{"$ref":"#/$defs/Id"},"reason":{"type":"string"}},"required":["obligationId","reason"],"additionalProperties":false},"PayloadCreateEntity":{"type":"object","properties":{"record":{"$ref":"#/$defs/EntityRecord"}},"required":["record"],"additionalProperties":false},"PayloadUpdateEntity":{"type":"object","properties":{"entityId":{"$ref":"#/$defs/Id"},"patch":{"type":"object"},"expectedVersion":{"type":"integer","minimum":1}},"required":["entityId","patch","expectedVersion"],"additionalProperties":false},"PayloadSpawnResource":{"type":"object","properties":{"node":{"type":"object"}},"required":["node"],"additionalProperties":false},"PayloadConsumeResource":{"type":"object","properties":{"nodeId":{"$ref":"#/$defs/Id"},"qty":{"type":"number","exclusiveMinimum":0}},"required":["nodeId","qty"],"additionalProperties":false},"PayloadGrantRight":{"type":"object","properties":{"right":{"$ref":"#/$defs/Right"}},"required":["right"],"additionalProperties":false},"PayloadRevokeRight":{"type":"object","properties":{"rightId":{"$ref":"#/$defs/Id"},"reason":{"type":"string"}},"required":["rightId","reason"],"additionalProperties":false},"PayloadPosting":{"type":"object","properties":{"posting":{"$ref":"#/$defs/Posting"}},"required":["posting"],"additionalProperties":false}},"x-effect-registry":{"CreateLot":{"authorization":["not_applicable","right","law"],"invariants":["source required","qty > 0","id unique"]},"DestroyLot":{"authorization":["right","law","not_applicable"],"invariants":["qty <= available","sum decreases"]},"TransferPossession":{"authorization":["consent","right","contract","none"],"invariants":["qty <= held","one holder","title unchanged"]},"TransferTitle":{"authorization":["consent","contract","law"],"invariants":["shares conserved","disputed blocked"]},"Consume":{"authorization":["right","ownership","contract"],"invariants":["qty <= held","lot removed at zero"]},"Produce":{"authorization":["right","not_applicable"],"invariants":["inputs and outputs atomic","recipe valid"]},"ChangeQuality":{"authorization":["not_applicable"],"invariants":["0..100"]},"ChangeNeed":{"authorization":["not_applicable"],"invariants":["0..100"]},"ChangeHealth":{"authorization":["not_applicable"],"invariants":["0..100"]},"ChangeReputation":{"authorization":["not_applicable"],"invariants":["range valid"]},"Learn":{"authorization":["not_applicable"],"invariants":["no duplicate fact"]},"CreateDeal":{"authorization":["not_applicable"],"invariants":["parties exist","components non-empty"]},"UpdateDeal":{"authorization":["not_applicable"],"invariants":["legal state transition"]},"CreateObligation":{"authorization":["not_applicable"],"invariants":["parties and contract exist"]},"FulfillObligation":{"authorization":["not_applicable"],"invariants":["obligation pending/due"]},"BreachObligation":{"authorization":["not_applicable"],"invariants":["not fulfilled/waived"]},"CreateEntity":{"authorization":["not_applicable"],"invariants":["id unique","profile valid"]},"UpdateEntity":{"authorization":["not_applicable"],"invariants":["version matches","identity stable"]},"SpawnResource":{"authorization":["not_applicable"],"invariants":["node unique","quantity valid"]},"ConsumeResource":{"authorization":["right","access","custom"],"invariants":["qty <= available"]},"GrantRight":{"authorization":["right","law","ownership"],"invariants":["no duplicate","subject/object exist"]},"RevokeRight":{"authorization":["right","law"],"invariants":["right exists","does not rewrite past"]},"Posting":{"authorization":["right","law","contract"],"invariants":["kind/unit/currency valid","debit and credit exist","balance conserved"]}}};
+
+var KERNEL_VALIDATE = (function () {
+  function typeOk(type, value) {
+    if (type === 'null') return value === null;
+    if (type === 'array') return Array.isArray(value);
+    if (type === 'object') return value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (type === 'integer') return typeof value === 'number' && isFinite(value) && Math.floor(value) === value;
+    if (type === 'number') return typeof value === 'number' && isFinite(value);
+    return typeof value === type;
+  }
+
+  function resolveRef(ref) {
+    if (!ref || ref.indexOf('#/$defs/') !== 0) throw new Error('kernel contract: unsupported ref ' + ref);
+    var name = decodeURIComponent(ref.slice(8));
+    if (!KERNEL_CONTRACTS.$defs[name]) throw new Error('kernel contract: missing $defs.' + name);
+    return KERNEL_CONTRACTS.$defs[name];
+  }
+
+  function eq(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+
+  function validate(schema, value, at, depth) {
+    if (depth > 60) return [at + ': schema recursion too deep'];
+    if (schema === true || schema === undefined) return [];
+    if (schema === false) return [at + ': forbidden'];
+    if (schema.$ref) return validate(resolveRef(schema.$ref), value, at, depth + 1);
+
+    var errs = [];
+    var i;
+    if (schema.type !== undefined) {
+      var types = Array.isArray(schema.type) ? schema.type : [schema.type];
+      var typeOkAny = false;
+      for (i = 0; i < types.length; i++) if (typeOk(types[i], value)) typeOkAny = true;
+      if (!typeOkAny) {
+        return [at + ': expected ' + types.join('|') + ', got ' + (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value)];
+      }
+    }
+    if (schema.const !== undefined && !eq(value, schema.const)) errs.push(at + ': expected const ' + JSON.stringify(schema.const));
+    if (schema.enum && !schema.enum.some(function (v) { return eq(v, value); })) errs.push(at + ': not in enum');
+    if (typeof value === 'string') {
+      if (schema.minLength !== undefined && value.length < schema.minLength) errs.push(at + ': too short');
+      if (schema.pattern && !new RegExp(schema.pattern).test(value)) errs.push(at + ': pattern mismatch');
+    }
+    if (typeof value === 'number') {
+      if (schema.minimum !== undefined && value < schema.minimum) errs.push(at + ': below minimum');
+      if (schema.maximum !== undefined && value > schema.maximum) errs.push(at + ': above maximum');
+      if (schema.exclusiveMinimum !== undefined && value <= schema.exclusiveMinimum) errs.push(at + ': not above exclusiveMinimum');
+    }
+    if (Array.isArray(value)) {
+      if (schema.minItems !== undefined && value.length < schema.minItems) errs.push(at + ': too few items');
+      if (schema.maxItems !== undefined && value.length > schema.maxItems) errs.push(at + ': too many items');
+      if (schema.uniqueItems) {
+        var seen = {};
+        for (i = 0; i < value.length; i++) {
+          var key = JSON.stringify(value[i]);
+          if (seen[key]) errs.push(at + ': duplicate item');
+          seen[key] = true;
+        }
+      }
+      if (schema.items) {
+        for (i = 0; i < value.length; i++) errs = errs.concat(validate(schema.items, value[i], at + '[' + i + ']', depth + 1));
+      }
+    }
+    if (typeOk('object', value)) {
+      var keys = Object.keys(value);
+      if (schema.required) {
+        for (i = 0; i < schema.required.length; i++) {
+          if (!(schema.required[i] in value)) errs.push(at + ': missing required ' + schema.required[i]);
+        }
+      }
+      if (schema.properties) {
+        for (var name in schema.properties) {
+          if (Object.prototype.hasOwnProperty.call(value, name)) {
+            errs = errs.concat(validate(schema.properties[name], value[name], at + '.' + name, depth + 1));
+          }
+        }
+      }
+      if (schema.additionalProperties === false) {
+        var known = {};
+        if (schema.properties) for (var n in schema.properties) known[n] = true;
+        for (i = 0; i < keys.length; i++) if (!known[keys[i]]) errs.push(at + ': unexpected property ' + keys[i]);
+      } else if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
+        var known2 = {};
+        if (schema.properties) for (var n2 in schema.properties) known2[n2] = true;
+        for (i = 0; i < keys.length; i++) {
+          if (!known2[keys[i]]) errs = errs.concat(validate(schema.additionalProperties, value[keys[i]], at + '.' + keys[i], depth + 1));
+        }
+      }
+    }
+    if (schema.allOf) for (i = 0; i < schema.allOf.length; i++) errs = errs.concat(validate(schema.allOf[i], value, at, depth + 1));
+    if (schema.anyOf) {
+      var any = false;
+      for (i = 0; i < schema.anyOf.length; i++) if (validate(schema.anyOf[i], value, at, depth + 1).length === 0) any = true;
+      if (!any) errs.push(at + ': anyOf failed');
+    }
+    if (schema.oneOf) {
+      var matches = 0;
+      for (i = 0; i < schema.oneOf.length; i++) if (validate(schema.oneOf[i], value, at, depth + 1).length === 0) matches++;
+      if (matches !== 1) errs.push(at + ': oneOf matched ' + matches);
+    }
+    if (schema.not && validate(schema.not, value, at, depth + 1).length === 0) errs.push(at + ': not failed');
+    if (schema.if) {
+      var condition = validate(schema.if, value, at, depth + 1);
+      if (condition.length === 0 && schema.then) errs = errs.concat(validate(schema.then, value, at, depth + 1));
+      if (condition.length > 0 && schema.else) errs = errs.concat(validate(schema.else, value, at, depth + 1));
+    }
+    return errs;
+  }
+
+  return {
+    def: function (name, value) {
+      return validate({ $ref: '#/$defs/' + name }, value, '$', 0);
+    },
+    root: KERNEL_CONTRACTS
+  };
+})();
 
 
 /* ---- 01.data.js ---- */
@@ -1538,7 +1758,7 @@ const DB = (() => {
   const WORLDS_KEY = 'chronica.worlds.v1';
   const WORLD_PREFIX = 'chronica.world.';
   const WORLD_SUFFIX = '.v1';
-  const SCHEMA = 2;
+  const SCHEMA = 3;
   const LOG_CAP = 400;
   const ARCHIVE_CAP = 2500;
   const WORLD_LIMIT = 8;
@@ -1598,6 +1818,7 @@ const DB = (() => {
     const abs = (start.abs && typeof start.abs === 'object') ? Object.assign({}, start.abs) : {};
     const s = {
       v: SCHEMA,
+      schema: SCHEMA,
       wv: DATA.worldVersion,
       worldName: '',
       placeName: '',
@@ -1642,6 +1863,12 @@ const DB = (() => {
     };
     // T1.1/T1.4: у нового мира сразу есть sim-время и seed-потоки.
     if (typeof SIM !== 'undefined' && SIM && typeof SIM.ensure === 'function') SIM.ensure(s);
+    // A1/A2: новый мир сразу получает Kernel и детерминированные партии
+    // стартового инвентаря. Это миграция genesis, а не игровая операция.
+    if (typeof KERNEL !== 'undefined' && KERNEL) {
+      KERNEL.ensureState(s);
+      KERNEL.migrateState(s, { targetVersion: SCHEMA, projection: true });
+    }
     return s;
   }
 
@@ -1665,7 +1892,9 @@ const DB = (() => {
 
   function normalize(s) {
     if (!s || typeof s !== 'object') return null;
-    s.v = SCHEMA;
+    if (!s.v) s.v = SCHEMA;
+    // Версию не поднимаем здесь: старые миры должны пройти DB.migrate,
+    // а не получить v3 с пустым Kernel при простой нормализации.
     s.wv = s.wv || DATA.worldVersion;
     // Сейвы до i18n языка не знают: по контракту (§4) они русские.
     if (s.lang !== 'en' && s.lang !== 'ru') s.lang = 'ru';
@@ -1690,7 +1919,9 @@ const DB = (() => {
     Object.keys(fresh().hero.skills).forEach(k => { h.skills[k] = num(h.skills[k], fresh().hero.skills[k]); });
     h.money = h.money || { deniers: 0 };
     h.money.deniers = Math.max(0, num(h.money.deniers, 0));
-    h.inv = Array.isArray(h.inv) ? h.inv.filter(i => i && i.name) : [];
+    if (!(typeof KERNEL !== 'undefined' && KERNEL && KERNEL.isProjectionInstalled(s))) {
+      h.inv = Array.isArray(h.inv) ? h.inv.filter(i => i && (i.name || i.id)) : [];
+    }
     h.wounds = Array.isArray(h.wounds) ? h.wounds : [];
     h.conditions = Array.isArray(h.conditions) ? h.conditions : [];
     h.repute = h.repute || { wharf: 0, watch: -10, street: 0 };
@@ -1770,12 +2001,53 @@ const DB = (() => {
     return s;
   }
 
+  function finishKernel(st) {
+    if (typeof KERNEL !== 'undefined' && KERNEL && st && st.kernel && st.kernel.migration) {
+      st.kernel.projection = true;
+      KERNEL.installProjection(st);
+    }
+    return st;
+  }
+
   function migrate(parsed) {
     if (!parsed || typeof parsed !== 'object') return null;
     const v = num(parsed.v, 1);
     if (v > SCHEMA) return null;             // сохранение из будущего — не трогаем
     if (v < 1) return null;
-    return normalize(parsed);                // v1 → v2: добавляем id, архив, mem
+    let st = normalize(clone(parsed));        // v1 → v2: id, архив, mem
+    if (typeof KERNEL !== 'undefined' && KERNEL) {
+      const res = KERNEL.migrateState(st, { targetVersion: SCHEMA });
+      if (!res.ok) return null;
+      st = res.state;
+    }
+    return finishKernel(normalize(st));
+  }
+
+  // Публичная миграция не меняет исходное состояние: диагностика и загрузка
+  // получают новый объект, а при ошибке старый остаётся доступным.
+  function migrateState(source, targetVersion) {
+    const copy = clone(source);
+    const v = num(copy && copy.v, 1);
+    const target = targetVersion == null ? SCHEMA : Number(targetVersion);
+    if (!copy || v > SCHEMA || v < 1) {
+      return { ok: false, code: 'E_MIGRATION', error: 'версия сохранения несовместима: ' + v };
+    }
+    if (!isFinite(target) || target < 1 || target > SCHEMA) {
+      return { ok: false, code: 'E_MIGRATION', error: 'неподдерживаемая целевая версия: ' + targetVersion };
+    }
+    let st = normalize(copy);
+    if (typeof KERNEL !== 'undefined' && KERNEL) {
+      const res = KERNEL.migrateState(st, { targetVersion: SCHEMA });
+      if (!res.ok) return res;
+      st = res.state;
+    }
+    st = normalize(st);
+    if (typeof KERNEL !== 'undefined' && KERNEL && st.kernel && st.kernel.migration) {
+      st.kernel.projection = true;
+      KERNEL.installProjection(st);
+    }
+    const report = validate(st);
+    return { ok: report.ok, state: st, report: report, issues: report.issues };
   }
 
   /* ---------- хранилище: аккуратные чтение/запись ---------- */
@@ -2232,11 +2504,112 @@ const DB = (() => {
   }
 
   /* ---------- проверка целостности ---------- */
+  const KERNEL_COLLECTIONS = {
+    itemLots: 'ItemLot',
+    rights: 'Right',
+    deals: 'Deal',
+    contracts: 'Contract',
+    obligations: 'Obligation',
+    entities: 'EntityRecord',
+    accounts: 'Account',
+    households: 'Household',
+    postings: 'Posting'
+  };
+
+  function kernelSubjectKnown(s, kind, id) {
+    if (!id) return false;
+    if (kind === 'person' && s.hero && (s.hero.id === id || id === 'hero')) return true;
+    if (s.people && s.people[id]) return true;
+    if (s.agents && s.agents.list && s.agents.list[id]) return true;
+    if (s.kernel && s.kernel.entities && s.kernel.entities[id]) return true;
+    if (s.kernel && s.kernel.households && s.kernel.households[id]) return true;
+    return false;
+  }
+
+  function kernelCollection(k, key) {
+    const v = k[key];
+    if (v == null) return [];
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'object') return Object.keys(v).map(id => v[id]);
+    return [v];
+  }
+
+  function validateKernelContracts(s) {
+    if (typeof KERNEL !== 'undefined' && KERNEL && typeof KERNEL.validateKernel === 'function') {
+      return KERNEL.validateKernel(s);
+    }
+    const report = { schema: [], semantic: [], compatibility: [] };
+    if (typeof KERNEL_VALIDATE === 'undefined' || !KERNEL_VALIDATE) {
+      report.compatibility.push('контракты ядра не подключены');
+      return report;
+    }
+    const k = s.kernel;
+    if (k == null) {
+      // До A1 ядро ещё не является частью сохранения. Это предупреждение,
+      // а не ошибка: старые сейвы обязаны оставаться загружаемыми.
+      report.compatibility.push('ядро не создано: сохранение использует старую модель инвентаря');
+      return report;
+    }
+    if (typeof k !== 'object' || Array.isArray(k)) {
+      report.schema.push('kernel: должен быть объектом');
+      return report;
+    }
+    if (k.schema !== 1) report.compatibility.push('kernel.schema ' + k.schema + ' вместо 1');
+    Object.keys(KERNEL_COLLECTIONS).forEach(key => {
+      const def = KERNEL_COLLECTIONS[key];
+      if (k[key] == null) return;
+      const rows = kernelCollection(k, key);
+      rows.forEach((row, i) => {
+        const label = 'kernel.' + key + '[' + i + ']';
+        let errs = [];
+        try {
+          errs = KERNEL_VALIDATE.def(def, row);
+        } catch (e) {
+          errs = [label + ': ' + e.message];
+        }
+        errs.forEach(msg => report.schema.push(msg.replace(/^\$/, label)));
+      });
+    });
+
+    // Ссылочная целостность: субъекты и владельцы не должны быть выдуманы.
+    kernelCollection(k, 'itemLots').forEach((lot, i) => {
+      const label = 'kernel.itemLots[' + i + ']';
+      if (lot && lot.holder && !kernelSubjectKnown(s, lot.holder.kind, lot.holder.id)) {
+        report.semantic.push(label + ': неизвестный держатель ' + lot.holder.id);
+      }
+      if (lot && lot.title && Array.isArray(lot.title.claims)) {
+        lot.title.claims.forEach((claim, j) => {
+          if (claim && claim.subject && !kernelSubjectKnown(s, claim.subject.kind, claim.subject.id)) {
+            report.semantic.push(label + '.title.claims[' + j + ']: неизвестный субъект ' + claim.subject.id);
+          }
+        });
+      }
+    });
+    kernelCollection(k, 'rights').forEach((right, i) => {
+      const label = 'kernel.rights[' + i + ']';
+      if (right && right.subject && !kernelSubjectKnown(s, right.subject.kind, right.subject.id)) {
+        report.semantic.push(label + ': неизвестный субъект ' + right.subject.id);
+      }
+    });
+    kernelCollection(k, 'accounts').forEach((account, i) => {
+      const label = 'kernel.accounts[' + i + ']';
+      if (account && account.owner && !kernelSubjectKnown(s, account.owner.kind, account.owner.id)) {
+        report.semantic.push(label + ': неизвестный владелец ' + account.owner.id);
+      }
+    });
+    return report;
+  }
+
   function validate(s) {
     s = s || state;
     const issues = [];
-    if (!s) return { ok: false, issues: ['нет состояния'] };
-    if (s.v !== SCHEMA) issues.push('версия схемы ' + s.v + ' вместо ' + SCHEMA);
+    const report = { schema: [], semantic: [], compatibility: [] };
+    if (!s) return { ok: false, issues: ['нет состояния'], schema: [], semantic: [], compatibility: [] };
+    const versionCompat = [];
+    if (s.v > SCHEMA) issues.push('версия схемы ' + s.v + ' новее ' + SCHEMA);
+    else if (s.v < SCHEMA) versionCompat.push('требуется миграция v' + s.v + ' → v' + SCHEMA);
+    if (s.schema != null && Number(s.schema) > SCHEMA) issues.push('schema новее ' + SCHEMA);
+    else if (s.schema != null && Number(s.schema) < SCHEMA) versionCompat.push('schema ' + s.schema + ' требует миграции');
     if (!s.clock || typeof s.clock.day !== 'number') issues.push('нет часов');
     if (!s.hero) issues.push('нет героя');
     else {
@@ -2284,7 +2657,23 @@ const DB = (() => {
       if (!s.econ.town || !Number.isFinite(Number(s.econ.town.money)) || Number(s.econ.town.money) < 0) issues.push('казна вне диапазона');
       if (!s.econ.stock || !Number.isFinite(Number(s.econ.stock.grain)) || !Number.isFinite(Number(s.econ.stock.bread))) issues.push('запасы вне диапазона');
     }
-    return { ok: issues.length === 0, issues };
+
+    // A0: контракты ядра подключаются к реальному DB.validate.
+    // Отчёт разделён: schema/semantic блокируют валидность,
+    // compatibility только сообщает о старом сохранении.
+    const kernel = validateKernelContracts(s);
+    report.schema = kernel.schema;
+    report.semantic = kernel.semantic;
+    report.compatibility = versionCompat.concat(kernel.compatibility);
+    issues.push.apply(issues, report.schema);
+    issues.push.apply(issues, report.semantic);
+    return {
+      ok: issues.length === 0,
+      issues,
+      schema: report.schema,
+      semantic: report.semantic,
+      compatibility: report.compatibility
+    };
   }
 
   // Есть ли в браузере сохранение (нужно, чтобы не затереть его серверным).
@@ -2337,6 +2726,10 @@ const DB = (() => {
     if (!st) st = fresh();
     st.wv = String(rec.world.wv || entry.wv || st.wv);
     st = normalize(st);
+    if (typeof KERNEL !== 'undefined' && KERNEL) {
+      KERNEL.ensureState(st);
+      if (st.kernel.projection) KERNEL.installProjection(st);
+    }
     st.worldName = entry.title || st.worldName;
 
     state = st;
@@ -2403,7 +2796,7 @@ const DB = (() => {
 
   return {
     boot, save, reset, snapshot, restore, exportJSON, importJSON, exportBundle, importBundle, hasSave,
-    validate, pushEntry, nextId,
+    validate, migrate: migrateState, pushEntry, nextId,
     worlds, activeWorld, createWorld, activateWorld, deleteWorld, renameWorld,
     get state() { return state; },
     get activeWorldId() { return activeId; },
@@ -2411,6 +2804,853 @@ const DB = (() => {
     get worldLimit() { return WORLD_LIMIT; }
   };
 })();
+
+
+/* ---- 02z.kernel.js ---- */
+/* ---- 02z.kernel.js — Interaction Kernel A: ItemLot Registry, rights and operations ----
+   Авторитетное хранилище физического имущества. До A4 hero.inv остаётся
+   отдельным legacy-списком; после A4 он становится read-only проекцией этого
+   реестра. Контракт схемы — contracts/kernel/kernel.contracts.json. */
+const KERNEL = (() => {
+  const VERSION = 1;
+  const MIGRATION_VERSION = 1;
+
+  const UNIQUE_GOODS = new Set(['phone', 'lighter', 'jacket', 'sword', 'book', 'tool', 'ring', 'amulet']);
+  const GOODS = new Set([
+    'phone', 'lighter', 'wipes', 'jacket',
+    'stick', 'rope', 'shard', 'rag', 'cloth', 'cord',
+    'bread', 'ale', 'stew', 'cheese', 'salt', 'fish', 'grain', 'flour', 'wool', 'fuel', 'water',
+    'cloak', 'shoes', 'lodging', 'sword', 'book', 'tool', 'ring', 'amulet'
+  ]);
+  const UNITS = {
+    grain: 'kg', flour: 'kg', salt: 'kg', wool: 'kg',
+    water: 'liter', cloth: 'meter',
+    bread: 'piece', ale: 'piece', stew: 'piece', cheese: 'piece', fish: 'piece',
+    fuel: 'bundle'
+  };
+  const SOURCE_KINDS = new Set(['migration', 'genesis', 'production', 'resource', 'purchase', 'gift']);
+  const ACTIONS = {
+    use: ['use', 'consume', 'access', 'possession'],
+    consume: ['consume', 'use', 'access'],
+    transfer: ['transfer', 'title'],
+    title: ['title', 'transfer']
+  };
+
+  const clone = v => v == null ? v : JSON.parse(JSON.stringify(v));
+  const stable = value => {
+    if (Array.isArray(value)) return value.map(stable);
+    if (value && typeof value === 'object') {
+      const out = {};
+      Object.keys(value).sort().forEach(k => { out[k] = stable(value[k]); });
+      return out;
+    }
+    return value;
+  };
+  const hash = value => {
+    if (typeof SIM !== 'undefined' && SIM && typeof SIM.hash64 === 'function') return SIM.hash64(JSON.stringify(stable(value)));
+    const str = JSON.stringify(stable(value));
+    let a = 0x811c9dc5 | 0;
+    let b = 0x9e3779b9 | 0;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      a ^= c; a = Math.imul(a, 16777619);
+      b ^= (c + i); b = Math.imul(b, 2246822519); b ^= b >>> 13;
+    }
+    return ('00000000' + (a >>> 0).toString(16)).slice(-8) + ('00000000' + (b >>> 0).toString(16)).slice(-8);
+  };
+  const nowT = state => (state && state.sim && Number.isFinite(Number(state.sim.T))) ? Number(state.sim.T) : 0;
+  const failure = (code, message, extra) => Object.assign({ ok: false, code: code, error: message || code }, extra || {});
+  const id = v => typeof v === 'string' && /^[a-z][a-z0-9_-]{1,63}$/.test(v);
+  const ref = v => !!(v && id(v.id) && typeof v.kind === 'string');
+
+  function emptyKernel() {
+    return {
+      schema: VERSION,
+      itemLots: {},
+      rights: {},
+      accounts: {},
+      entities: {},
+      households: {},
+      deals: {},
+      contracts: {},
+      obligations: {},
+      postings: {},
+      events: {},
+      operations: {},
+      labels: {},
+      opSeq: 0,
+      eventSeq: 0,
+      lotSeq: 0,
+      migration: null,
+      projection: false
+    };
+  }
+
+  function ensureState(state) {
+    if (!state || typeof state !== 'object') return null;
+    if (!state.kernel || typeof state.kernel !== 'object' || Array.isArray(state.kernel)) state.kernel = emptyKernel();
+    const k = state.kernel;
+    if (k.schema == null) k.schema = VERSION;
+    ['itemLots', 'rights', 'accounts', 'entities', 'households', 'deals', 'contracts', 'obligations', 'postings', 'events', 'operations', 'labels'].forEach(key => {
+      if (!k[key] || typeof k[key] !== 'object' || Array.isArray(k[key])) k[key] = {};
+    });
+    if (!Number.isFinite(Number(k.opSeq))) k.opSeq = 0;
+    if (!Number.isFinite(Number(k.eventSeq))) k.eventSeq = 0;
+    if (!Number.isFinite(Number(k.lotSeq))) k.lotSeq = 0;
+    if (k.projection !== true) k.projection = false;
+    return k;
+  }
+
+  function knownGood(goodId) {
+    if (!id(goodId)) return false;
+    if (GOODS.has(goodId)) return true;
+    try {
+      if (typeof DATA !== 'undefined' && DATA) {
+        if (DATA.prices && Object.prototype.hasOwnProperty.call(DATA.prices, goodId)) return true;
+        if (DATA.recipes) {
+          for (const key of Object.keys(DATA.recipes)) {
+            const r = DATA.recipes[key] || {};
+            if (r.inputs && Object.prototype.hasOwnProperty.call(r.inputs, goodId)) return true;
+            if (r.out && Object.prototype.hasOwnProperty.call(r.out, goodId)) return true;
+          }
+        }
+        if (DATA.start && Array.isArray(DATA.start.inv) && DATA.start.inv.some(x => x && x.id === goodId)) return true;
+      }
+    } catch (e) { /* DATA может быть ещё не загружен в отдельных тестах */ }
+    return false;
+  }
+
+  function unitFor(goodId) { return UNITS[goodId] || 'piece'; }
+
+  function subjectKnown(state, sref) {
+    if (!state) return true; // структурная проверка без контекста мира
+    if (!ref(sref)) return false;
+    if (sref.kind === 'foreign' || sref.kind === 'none') return true;
+    if (sref.id === 'hero') return true;
+    if (state.hero && state.hero.id && state.hero.id === sref.id) return true;
+    if (state.people && state.people[sref.id]) return true;
+    if (state.agents && state.agents.list && state.agents.list[sref.id]) return true;
+    if (state.kernel && state.kernel.entities && state.kernel.entities[sref.id]) return true;
+    if (state.kernel && state.kernel.households && state.kernel.households[sref.id]) return true;
+    return false;
+  }
+
+  function titleErrors(state, title, at) {
+    const errs = [];
+    if (!title || typeof title !== 'object') return [at + ': title отсутствует'];
+    if (!Array.isArray(title.claims)) return [at + ': title.claims не список'];
+    const claims = title.claims;
+    const seen = new Set();
+    claims.forEach((claim, i) => {
+      if (!claim || !ref(claim.subject)) errs.push(at + '.claims[' + i + ']: некорректный субъект');
+      else if (!subjectKnown(state, claim.subject)) errs.push(at + '.claims[' + i + ']: неизвестный субъект ' + claim.subject.id);
+      if (claim && claim.subject && claim.subject.id) {
+        if (seen.has(claim.subject.id)) errs.push(at + '.claims[' + i + ']: повтор субъекта');
+        seen.add(claim.subject.id);
+      }
+      if (claim && claim.share != null) {
+        if (typeof claim.share !== 'number' || claim.share < 0 || claim.share > 1) errs.push(at + '.claims[' + i + ']: доля вне 0..1');
+      }
+    });
+    if (title.status === 'clear') {
+      if (title.regime === 'private') {
+        if (claims.length !== 1 || claims[0].share !== 1) errs.push(at + ': private/clear требует один claim с долей 1');
+      } else if (title.regime === 'joint') {
+        if (!claims.length) errs.push(at + ': joint/clear требует claims');
+        const sum = claims.reduce((n, c) => n + (c && typeof c.share === 'number' ? c.share : 0), 0);
+        if (Math.abs(sum - 1) > 1e-9) errs.push(at + ': joint/clear: сумма долей не равна 1');
+      } else if (title.regime === 'unowned') {
+        if (claims.length) errs.push(at + ': unowned не может иметь claims');
+      } else if ((title.regime === 'communal' || title.regime === 'public') && !claims.length) {
+        errs.push(at + ': ' + title.regime + ' требует субъекта-собственника');
+      }
+    } else if (title.status === 'disputed') {
+      if (!claims.length) errs.push(at + ': disputed требует конкурирующие claims');
+    }
+    return errs;
+  }
+
+  function validateLot(state, lot, at, key) {
+    at = at || '$.lot';
+    const errs = [];
+    if (!lot || typeof lot !== 'object') return [at + ': не объект'];
+    if (typeof KERNEL_VALIDATE !== 'undefined' && KERNEL_VALIDATE) {
+      try { errs.push.apply(errs, KERNEL_VALIDATE.def('ItemLot', lot).map(x => x.replace(/^\$/, at))); }
+      catch (e) { errs.push(at + ': ' + e.message); }
+    }
+    if (key && lot.id !== key) errs.push(at + ': id не совпадает с ключом ' + key);
+    if (!knownGood(lot.goodId)) errs.push(at + ': неизвестный goodId ' + lot.goodId);
+    if (!subjectKnown(state, lot.holder)) errs.push(at + ': неизвестный holder ' + (lot.holder && lot.holder.id));
+    if (!lot.place || !id(lot.place)) errs.push(at + ': некорректное место');
+    else if (typeof DATA !== 'undefined' && DATA && DATA.places && !DATA.places[lot.place] && (!state || lot.place !== state.place)) {
+      errs.push(at + ': неизвестное место ' + lot.place);
+    }
+    errs.push.apply(errs, titleErrors(state, lot.title, at + '.title'));
+    if (lot.tracking === 'individual') {
+      if (!lot.instanceId) errs.push(at + ': individual требует instanceId');
+      if (lot.qty !== 1) errs.push(at + ': individual qty должен быть 1');
+    } else if (lot.tracking === 'bulk' && lot.instanceId) {
+      errs.push(at + ': bulk не должен иметь instanceId');
+    }
+    return errs;
+  }
+
+  function validateRight(state, right, at, key) {
+    at = at || '$.right';
+    const errs = [];
+    if (!right || typeof right !== 'object') return [at + ': не объект'];
+    if (typeof KERNEL_VALIDATE !== 'undefined' && KERNEL_VALIDATE) {
+      try { errs.push.apply(errs, KERNEL_VALIDATE.def('Right', right).map(x => x.replace(/^\$/, at))); }
+      catch (e) { errs.push(at + ': ' + e.message); }
+    }
+    if (key && right.id !== key) errs.push(at + ': id не совпадает с ключом ' + key);
+    if (!subjectKnown(state, right.subject)) errs.push(at + ': неизвестный субъект права');
+    if (right.object && right.object.kind === 'itemLot' && state && state.kernel && !state.kernel.itemLots[right.object.id]) {
+      errs.push(at + ': неизвестная партия ' + right.object.id);
+    }
+    if (right.validToT != null && right.validToT < right.validFromT) errs.push(at + ': срок права перевёрнут');
+    return errs;
+  }
+
+  function validateKernel(state) {
+    const report = { schema: [], semantic: [], compatibility: [] };
+    if (typeof KERNEL_VALIDATE === 'undefined' || !KERNEL_VALIDATE) {
+      report.compatibility.push('контракты ядра не подключены');
+      return report;
+    }
+    if (!state || !state.kernel) {
+      report.compatibility.push('ядро не создано: сохранение использует старую модель инвентаря');
+      return report;
+    }
+    const k = state.kernel;
+    if (k.schema !== VERSION) report.compatibility.push('kernel.schema ' + k.schema + ' вместо ' + VERSION);
+    if (!k.migration) report.compatibility.push('kernel.migration не записан');
+    Object.keys(k.itemLots || {}).sort().forEach(lotId => {
+      const errs = validateLot(state, k.itemLots[lotId], 'kernel.itemLots[' + lotId + ']', lotId);
+      errs.forEach(x => (x.indexOf('неизвестный') >= 0 || x.indexOf('id не совпадает') >= 0 || x.indexOf('требует') >= 0 || x.indexOf('не должен') >= 0 || x.indexOf('должен') >= 0 ? report.semantic : report.schema).push(x));
+    });
+    Object.keys(k.rights || {}).sort().forEach(rightId => {
+      validateRight(state, k.rights[rightId], 'kernel.rights[' + rightId + ']', rightId).forEach(x => report.semantic.push(x));
+    });
+    // Остальные коллекции ядра проверяются теми же контрактами. ItemLot и
+    // Right имеют собственные семантические проверки выше.
+    const COLLECTIONS = {
+      deals: 'Deal', contracts: 'Contract', obligations: 'Obligation',
+      entities: 'EntityRecord', accounts: 'Account', households: 'Household', postings: 'Posting',
+      events: 'Event'
+    };
+    Object.keys(COLLECTIONS).forEach(key => {
+      Object.keys(k[key] || {}).sort().forEach(rowId => {
+        const label = 'kernel.' + key + '[' + rowId + ']';
+        try {
+          KERNEL_VALIDATE.def(COLLECTIONS[key], k[key][rowId]).forEach(x => report.schema.push(x.replace(/^\$/, label)));
+        } catch (e) {
+          report.schema.push(label + ': ' + e.message);
+        }
+      });
+    });
+    // Уникальность индивидуальных экземпляров.
+    const instances = new Set();
+    Object.keys(k.itemLots || {}).forEach(lotId => {
+      const lot = k.itemLots[lotId];
+      if (lot && lot.tracking === 'individual' && lot.instanceId) {
+        if (instances.has(lot.instanceId)) report.semantic.push('kernel.itemLots[' + lotId + ']: повтор instanceId ' + lot.instanceId);
+        instances.add(lot.instanceId);
+      }
+    });
+    return report;
+  }
+
+  function get(state, lotId) { return state && state.kernel && state.kernel.itemLots ? state.kernel.itemLots[lotId] || null : null; }
+  function getRight(state, rightId) { return state && state.kernel && state.kernel.rights ? state.kernel.rights[rightId] || null : null; }
+  function list(state, filters) {
+    filters = filters || {};
+    const rows = Object.keys(state && state.kernel && state.kernel.itemLots || {})
+      .sort()
+      .map(id => state.kernel.itemLots[id]);
+    return rows.filter(lot => {
+      if (filters.holder && (!lot.holder || lot.holder.id !== filters.holder)) return false;
+      if (filters.goodId && lot.goodId !== filters.goodId) return false;
+      if (filters.tracking && lot.tracking !== filters.tracking) return false;
+      return true;
+    });
+  }
+
+  function labelFor(state, lot) {
+    const k = state && state.kernel;
+    const label = k && k.labels && k.labels[lot.id];
+    if (label && label.name) return label.name;
+    const keys = ['db.inv.' + lot.goodId + '.name', 'engine.item.' + lot.goodId + '.name', 'engine.buy.' + lot.goodId, 'engine.goods.' + lot.goodId];
+    for (const key of keys) {
+      if (typeof I18N !== 'undefined' && I18N && typeof I18N.has === 'function' && I18N.has(key)) return I18N.t(key);
+    }
+    return lot.goodId;
+  }
+
+  function noteFor(state, lot) {
+    const k = state && state.kernel;
+    const label = k && k.labels && k.labels[lot.id];
+    if (label && typeof label.note === 'string') return label.note;
+    const keys = ['db.inv.' + lot.goodId + '.note', 'engine.item.' + lot.goodId + '.note'];
+    for (const key of keys) {
+      if (typeof I18N !== 'undefined' && I18N && typeof I18N.has === 'function' && I18N.has(key)) return I18N.t(key);
+    }
+    return '';
+  }
+
+  function projectInventory(state, holderId) {
+    if (!state || !state.kernel) return Object.freeze([]);
+    const who = holderId || 'hero';
+    const orderOf = lot => {
+      const label = state.kernel.labels && state.kernel.labels[lot.id];
+      return label && Number.isFinite(Number(label.order)) ? Number(label.order) : 1e9;
+    };
+    const rows = list(state, { holder: who }).sort((a, b) => (orderOf(a) - orderOf(b)) || a.id.localeCompare(b.id)).map(lot => {
+      const item = {
+        id: lot.goodId,
+        name: labelFor(state, lot),
+        qty: lot.qty,
+        note: noteFor(state, lot)
+      };
+      // lotId нужен legacy-адаптерам, но не является частью старой формы inv:
+      // non-enumerable, чтобы не попадать в JSON и golden-сравнения.
+      Object.defineProperty(item, 'lotId', { value: lot.id, enumerable: false, configurable: false, writable: false });
+      return Object.freeze(item);
+    });
+    return Object.freeze(rows);
+  }
+
+  function installProjection(state) {
+    if (!state || !state.hero || !state.kernel || !state.kernel.projection) return false;
+    const hero = state.hero;
+    const getter = function () { return projectInventory(state, 'hero'); };
+    getter.__kernelProjection = true;
+    try {
+      Object.defineProperty(hero, 'inv', {
+        configurable: true,
+        enumerable: false,
+        get: getter,
+        set: function () {
+          const e = new Error('E_PROJECTION_WRITE: hero.inv доступен только для чтения');
+          e.code = 'E_PROJECTION_WRITE';
+          throw e;
+        }
+      });
+    } catch (e) {
+      return false;
+    }
+    return true;
+  }
+
+  function isProjectionInstalled(state) {
+    if (!state || !state.hero) return false;
+    const desc = Object.getOwnPropertyDescriptor(state.hero, 'inv');
+    return !!(desc && desc.get && desc.get.__kernelProjection);
+  }
+
+  function makeTitle(subject, basis) {
+    return { regime: 'private', status: 'clear', claims: [{ subject: clone(subject), share: 1, basis: basis || 'ownership' }] };
+  }
+
+  function nextLotId(state, sourceKey) {
+    ensureState(state);
+    const k = state.kernel;
+    k.lotSeq = Number(k.lotSeq || 0) + 1;
+    return 'lot_' + hash({ source: sourceKey, seq: k.lotSeq });
+  }
+
+  function prepareLot(state, input) {
+    input = input || {};
+    const source = input.source;
+    if (!source || !SOURCE_KINDS.has(source.kind)) return { ok: false, code: 'E_SOURCE_MISSING', error: 'нет допустимого источника партии' };
+    if (!knownGood(input.goodId)) return { ok: false, code: 'E_UNKNOWN_GOOD', error: 'неизвестный товар ' + input.goodId };
+    const holder = input.holder || { kind: 'person', id: 'hero' };
+    if (!subjectKnown(state, holder)) return { ok: false, code: 'E_UNKNOWN_SUBJECT', error: 'неизвестный держатель ' + holder.id };
+    const qty = Number(input.qty);
+    if (!isFinite(qty) || qty <= 0) return { ok: false, code: 'E_QUANTITY', error: 'количество должно быть > 0' };
+    const tracking = input.tracking || (UNIQUE_GOODS.has(input.goodId) && qty === 1 ? 'individual' : 'bulk');
+    if (tracking === 'individual' && (qty !== 1 || !UNIQUE_GOODS.has(input.goodId))) return { ok: false, code: 'E_INVALID_LOT', error: 'individual допустим только для уникального предмета в количестве 1' };
+    const lotId = input.id || nextLotId(state, { goodId: input.goodId, source: source, holder: holder, qty: qty, at: nowT(state) });
+    if (!id(lotId)) return { ok: false, code: 'E_INVALID_LOT', error: 'некорректный id партии' };
+    if (state.kernel.itemLots[lotId]) return { ok: false, code: 'E_DUPLICATE', error: 'партия уже существует: ' + lotId };
+    const at = input.atT != null ? Number(input.atT) : nowT(state);
+    const lot = {
+      id: lotId,
+      goodId: input.goodId,
+      tracking: tracking,
+      qty: qty,
+      unit: input.unit || unitFor(input.goodId),
+      title: input.title || makeTitle(holder, source.kind === 'migration' ? 'ownership' : 'ownership'),
+      holder: clone(holder),
+      place: input.place || state.place || 'wharf',
+      quality: input.quality == null ? 100 : Number(input.quality),
+      condition: input.condition == null ? 100 : Number(input.condition),
+      flags: Array.isArray(input.flags) ? input.flags.slice() : [],
+      provenance: Array.isArray(input.provenance) && input.provenance.length
+        ? clone(input.provenance)
+        : [{ cause: source.kind === 'migration' ? 'migration' : (source.kind === 'genesis' ? 'genesis' : (source.kind === 'purchase' ? 'purchase' : (source.kind === 'gift' ? 'gift' : 'production'))), ref: source.ref == null ? null : source.ref, atT: at }],
+      createdAtT: input.createdAtT != null ? Number(input.createdAtT) : at,
+      updatedAtT: at,
+      rev: input.rev != null ? Number(input.rev) : 1
+    };
+    if (tracking === 'individual') lot.instanceId = input.instanceId || ('inst_' + hash({ lot: lotId, goodId: input.goodId }));
+    if (input.container) lot.container = input.container;
+    if (input.rights) lot.rights = input.rights.slice();
+    if (input.label || input.note) state.kernel.labels[lotId] = { name: input.label || '', note: input.note || '', order: Number((state.kernel.migration && state.kernel.migration.count) || 0) + Number(state.kernel.lotSeq || 0) };
+    const errs = validateLot(state, lot, '$.lot', lot.id);
+    if (errs.length) return { ok: false, code: 'E_INVALID_LOT', error: errs.join('; '), issues: errs };
+    return { ok: true, lot: lot };
+  }
+
+  function createLot(state, input) {
+    ensureState(state);
+    const prep = prepareLot(state, input);
+    if (!prep.ok) return prep;
+    state.kernel.itemLots[prep.lot.id] = prep.lot;
+    return { ok: true, lot: clone(prep.lot), lotId: prep.lot.id, source: input && input.source ? clone(input.source) : null };
+  }
+
+  // Легальное получение товара (покупка, добыча, выпуск): сначала
+  // пополняем существующий bulk-стек, иначе создаём source-bound партию.
+  // Мутация ItemLot остаётся внутри Kernel, а не в игровом модуле.
+  function receive(state, req) {
+    ensureState(state);
+    req = req || {};
+    const qty = Number(req.qty);
+    if (!isFinite(qty) || qty <= 0) return failure('E_QUANTITY', 'количество должно быть > 0');
+    const holder = req.holder || { kind: 'person', id: 'hero' };
+    if (!knownGood(req.goodId)) return failure('E_UNKNOWN_GOOD', 'неизвестный товар ' + req.goodId);
+    if (!sourceOk(req.source)) return failure('E_SOURCE_MISSING', 'нет допустимого источника партии');
+    const existing = list(state, { holder: holder.id, goodId: req.goodId }).find(l => {
+      if (l.tracking !== 'bulk') return false;
+      if (!l.title || l.title.status !== 'clear' || !Array.isArray(l.title.claims)) return false;
+      return l.title.claims.some(c => c.subject && c.subject.id === holder.id && (c.share == null || c.share > 0));
+    });
+    if (existing) {
+      existing.qty += qty;
+      existing.rev += 1;
+      existing.updatedAtT = nowT(state);
+      return { ok: true, lot: clone(existing), lotId: existing.id, created: false, source: clone(req.source) };
+    }
+    const made = createLot(state, {
+      goodId: req.goodId, qty: qty, holder: holder, source: req.source, place: req.place || state.place,
+      label: req.label, note: req.note, quality: req.quality, condition: req.condition
+    });
+    if (!made.ok) return made;
+    return { ok: true, lot: made.lot, lotId: made.lotId, created: true };
+  }
+
+  function sourceOk(source) {
+    return !!(source && SOURCE_KINDS.has(source.kind));
+  }
+
+  function destroyLot(state, lotId, qty, reason) {
+    const lot = get(state, lotId);
+    if (!lot) return failure('E_NOT_FOUND', 'партия не найдена: ' + lotId);
+    const n = Number(qty);
+    if (!isFinite(n) || n <= 0 || n > lot.qty) return failure('E_INSUFFICIENT_QTY', 'недостаточно количества');
+    if (n === lot.qty) {
+      delete state.kernel.itemLots[lotId];
+      delete state.kernel.labels[lotId];
+    } else {
+      lot.qty -= n;
+      lot.rev += 1;
+      lot.updatedAtT = nowT(state);
+    }
+    return { ok: true, lotId: lotId, qty: n, reason: reason || 'destroy' };
+  }
+
+  function split(state, lotId, qty) {
+    const lot = get(state, lotId);
+    if (!lot) return failure('E_NOT_FOUND', 'партия не найдена: ' + lotId);
+    if (lot.tracking !== 'bulk') return failure('E_INVALID_TRACKING', 'individual-партию нельзя разделить');
+    const n = Number(qty);
+    if (!isFinite(n) || n <= 0 || n >= lot.qty) return failure('E_QUANTITY', 'разделение должно быть > 0 и меньше исходного');
+    const newId = 'lot_' + hash({ parent: lot.id, qty: n, rev: lot.rev, at: nowT(state) });
+    if (state.kernel.itemLots[newId]) return failure('E_DUPLICATE', 'id разделённой партии уже существует');
+    const child = clone(lot);
+    child.id = newId;
+    child.qty = n;
+    child.rev = 1;
+    child.createdAtT = nowT(state);
+    child.updatedAtT = nowT(state);
+    child.provenance = (child.provenance || []).concat([{ cause: 'production', ref: 'split', atT: nowT(state) }]);
+    lot.qty -= n;
+    lot.rev += 1;
+    lot.updatedAtT = nowT(state);
+    state.kernel.itemLots[newId] = child;
+    if (state.kernel.labels[lot.id]) state.kernel.labels[newId] = clone(state.kernel.labels[lot.id]);
+    return { ok: true, sourceLotId: lot.id, lotId: newId, qty: n };
+  }
+
+  function transferPossession(state, req) {
+    const lot = get(state, req.lotId);
+    if (!lot) return failure('E_NOT_FOUND', 'партия не найдена: ' + req.lotId);
+    if (!subjectKnown(state, req.to)) return failure('E_UNKNOWN_SUBJECT', 'неизвестный получатель');
+    if (req.from && (!lot.holder || lot.holder.id !== req.from.id)) return failure('E_STATE', 'держатель не совпадает');
+    const auth = req.authorization || { mode: 'right' };
+    if (auth.mode !== 'none') {
+      const actor = req.actor || { kind: 'person', id: 'hero' };
+      const right = resolveRight(state, { subject: actor, action: 'transfer', lotId: lot.id });
+      if (!right.ok) return failure('E_RIGHTS', 'нет права на передачу владения', { violation: { code: 'no_right', subject: actor, object: lot.id } });
+    }
+    const qty = Number(req.qty == null ? lot.qty : req.qty);
+    if (!isFinite(qty) || qty <= 0 || qty > lot.qty) return failure('E_INSUFFICIENT_QTY', 'недостаточно количества');
+    const from = clone(lot.holder);
+    let moved = lot;
+    if (qty < lot.qty) {
+      const sp = split(state, lot.id, qty);
+      if (!sp.ok) return sp;
+      moved = get(state, sp.lotId);
+    }
+    moved.holder = clone(req.to);
+    if (req.place) moved.place = req.place;
+    moved.rev += 1;
+    moved.updatedAtT = nowT(state);
+    return { ok: true, lotId: moved.id, qty: qty, from: from, to: clone(req.to), split: moved.id !== lot.id };
+  }
+
+  function transferTitle(state, req) {
+    const lot = get(state, req.lotId);
+    if (!lot) return failure('E_NOT_FOUND', 'партия не найдена: ' + req.lotId);
+    if (lot.title && lot.title.status === 'disputed') return failure('E_TITLE_DISPUTED', 'спорная собственность: передача запрещена');
+    if (!subjectKnown(state, req.to)) return failure('E_UNKNOWN_SUBJECT', 'неизвестный получатель');
+    const actor = req.actor || { kind: 'person', id: 'hero' };
+    const auth = req.authorization || { mode: 'right' };
+    if (auth.mode !== 'none') {
+      const right = resolveRight(state, { subject: actor, action: 'title', lotId: lot.id });
+      if (!right.ok) return failure('E_RIGHTS', 'нет права распоряжаться собственностью', { violation: { code: 'no_right', subject: actor, object: lot.id } });
+    }
+    const qty = Number(req.qty == null ? lot.qty : req.qty);
+    if (!isFinite(qty) || qty <= 0 || qty > lot.qty) return failure('E_INSUFFICIENT_QTY', 'недостаточно количества');
+    let target = lot;
+    if (qty < lot.qty) {
+      const sp = split(state, lot.id, qty);
+      if (!sp.ok) return sp;
+      target = get(state, sp.lotId);
+    }
+    target.title = makeTitle(req.to, req.basis || 'ownership');
+    target.rev += 1;
+    target.updatedAtT = nowT(state);
+    return { ok: true, lotId: target.id, qty: qty, holder: target.holder, to: clone(req.to), title: clone(target.title) };
+  }
+
+  function consume(state, req) {
+    const lot = get(state, req.lotId);
+    if (!lot) return failure('E_NOT_FOUND', 'партия не найдена: ' + req.lotId);
+    const qty = Number(req.qty == null ? 1 : req.qty);
+    if (!isFinite(qty) || qty <= 0 || qty > lot.qty) return failure('E_INSUFFICIENT_QTY', 'недостаточно количества');
+    if (req.unit && lot.unit && req.unit !== lot.unit) return failure('E_QUANTITY', 'единица измерения не совпадает');
+    const auth = req.authorization || { mode: 'right' };
+    if (auth.mode !== 'none') {
+      const actor = req.actor || { kind: 'person', id: 'hero' };
+      const right = resolveRight(state, { subject: actor, action: 'consume', lotId: lot.id });
+      if (!right.ok) return failure('E_RIGHTS', 'нет права расходовать партию');
+    }
+    const res = destroyLot(state, lot.id, qty, req.reason || 'consume');
+    if (!res.ok) return res;
+    return { ok: true, lotId: lot.id, qty: qty, need: req.need || null };
+  }
+
+  function resolveRight(state, req) {
+    req = req || {};
+    const lot = req.lotId ? get(state, req.lotId) : null;
+    if (!lot) return { ok: false, code: 'E_NOT_FOUND', error: 'партия не найдена' };
+    const subject = req.subject || { kind: 'person', id: 'hero' };
+    const action = req.action || 'use';
+    const allowedKinds = ACTIONS[action] || [action];
+    const claims = (lot.title && lot.title.status === 'clear' && Array.isArray(lot.title.claims)) ? lot.title.claims : [];
+    if (claims.some(c => c.subject && c.subject.id === subject.id && (c.share == null || c.share > 0))) {
+      return { ok: true, basis: 'ownership', computed: true };
+    }
+    if (action === 'use' || action === 'consume') {
+      if (lot.holder && lot.holder.id === subject.id) return { ok: true, basis: 'possession', computed: true };
+    }
+    const rights = Object.keys(state.kernel.rights || {}).map(id => state.kernel.rights[id]);
+    for (const right of rights) {
+      if (!right || !right.subject || right.subject.id !== subject.id) continue;
+      if (right.object && right.object.kind === 'itemLot' && right.object.id !== lot.id) continue;
+      if (allowedKinds.indexOf(right.kind) < 0) continue;
+      if (right.validFromT != null && nowT(state) < right.validFromT) continue;
+      if (right.validToT != null && nowT(state) > right.validToT) continue;
+      return { ok: true, basis: right.basis, rightId: right.id, computed: false };
+    }
+    return { ok: false, code: 'E_RIGHTS', error: 'нет права на действие ' + action };
+  }
+
+  function publicResult(state, res) {
+    const out = clone(res || {});
+    out.ok = true;
+    out.operationId = res && res.operationId ? res.operationId : null;
+    out.effects = res && res.effects ? res.effects : [];
+    out.events = res && res.events ? res.events : [];
+    return out;
+  }
+
+  function applyDraft(state, draft) {
+    if (!state || !draft) return;
+    if (draft.kernel) state.kernel = draft.kernel;
+    if (draft.hero && state.hero) {
+      Object.keys(draft.hero).forEach(key => {
+        if (key !== 'inv') state.hero[key] = draft.hero[key];
+      });
+    }
+    if (draft.econ2) state.econ2 = draft.econ2;
+    if (draft.place != null) state.place = draft.place;
+    if (state.kernel && state.kernel.projection) installProjection(state);
+  }
+
+  // Транзакция операции не клонирует весь мир (600 агентов): атомарность
+  // нужна только для Kernel, полей героя и небольшого экономического контура,
+  // который меняют сквозные операции (покупка у пекарни). Остальные поля
+  // доступны только для чтения (people/agents/sim.T).
+  function operationDraft(state) {
+    const hero = {};
+    if (state.hero) {
+      Object.keys(state.hero).forEach(key => { if (key !== 'inv') hero[key] = clone(state.hero[key]); });
+    }
+    return {
+      kernel: clone(state.kernel),
+      hero: hero,
+      econ2: state.econ2 ? clone(state.econ2) : null,
+      people: state.people,
+      agents: state.agents,
+      place: state.place,
+      run: state.run,
+      sim: state.sim ? { T: state.sim.T } : null
+    };
+  }
+
+  function appendEvent(state, operation, result, fingerprint, operationId) {
+    const k = ensureState(state);
+    k.eventSeq = Number(k.eventSeq || 0) + 1;
+    const at = nowT(state);
+    const eventId = 'ev_' + k.eventSeq;
+    const sourceKind = result && result.source && result.source.kind;
+    const cause = sourceKind === 'purchase' || sourceKind === 'gift' ? sourceKind :
+      sourceKind === 'production' ? 'production' : sourceKind === 'migration' ? 'migration' : 'other';
+    const holder = (result && result.to) || (result && result.lot && result.lot.holder) || { kind: 'person', id: 'hero' };
+    const effects = [];
+    if (result && result.lotId) effects.push(result.lotId);
+    if (result && result.sourceLotId) effects.push(result.sourceLotId);
+    if (result && Array.isArray(result.effects)) result.effects.forEach(x => { if (id(x) && effects.indexOf(x) < 0) effects.push(x); });
+    const ev = {
+      id: eventId,
+      run: typeof state.run === 'string' ? state.run : 'legacy',
+      seq: k.eventSeq,
+      atT: at,
+      type: operation || 'operation',
+      cause: cause,
+      legality: 'lawful',
+      actor: { kind: 'person', id: 'hero' },
+      targets: [clone(holder)],
+      placeId: id(state.place) ? state.place : 'wharf',
+      actionId: id(operation) ? operation : 'none',
+      dealId: 'none',
+      effects: effects,
+      witnesses: [],
+      visibility: 'private',
+      payload: { operationId: operationId || null, fingerprint: fingerprint || null }
+    };
+    k.events[eventId] = ev;
+    return eventId;
+  }
+
+  function run(state, operationId, fingerprint, fn) {
+    ensureState(state);
+    const k = state.kernel;
+    const opId = operationId || ('op_' + (Number(k.opSeq || 0) + 1));
+    const fp = hash(fingerprint == null ? { op: opId } : fingerprint);
+    if (k.operations[opId]) {
+      const old = k.operations[opId];
+      if (old.fingerprint !== fp) return failure('E_DUPLICATE', 'operationId уже использован с другими параметрами');
+      return Object.assign({}, clone(old.result), { replayed: true });
+    }
+    const draft = operationDraft(state);
+    ensureState(draft);
+    let result;
+    try {
+      result = fn(draft, draft.kernel);
+    } catch (e) {
+      return failure(e.code || 'E_STATE', e.message || 'операция не выполнена');
+    }
+    if (!result || result.ok === false) return result || failure('E_STATE', 'операция не выполнена');
+    const eventId = appendEvent(draft, (fingerprint && (fingerprint.action || fingerprint.kind)) || operationId, result, fp, opId);
+    result.events = (result.events || []).concat([eventId]);
+    const check = validateKernel(draft);
+    if (check.schema.length || check.semantic.length) {
+      return failure('E_ATOMIC', 'операция нарушает инварианты', { issues: check.schema.concat(check.semantic) });
+    }
+    draft.kernel.opSeq = Number(draft.kernel.opSeq || 0) + 1;
+    const out = publicResult(draft, result);
+    out.operationId = opId;
+    draft.kernel.operations[opId] = { fingerprint: fp, result: out, atT: nowT(draft) };
+    applyDraft(state, draft);
+    return Object.assign({}, clone(out), { legacy: result.legacy || null });
+  }
+
+  function opId(state) {
+    ensureState(state);
+    state.kernel.opSeq = Number(state.kernel.opSeq || 0) + 1;
+    return 'op_' + state.kernel.opSeq;
+  }
+
+  function splitOp(state, operationId, lotId, qty) {
+    return run(state, operationId, { kind: 'split', lotId: lotId, qty: qty }, draft => split(draft, lotId, qty));
+  }
+
+  function transferPossessionOp(state, operationId, req) {
+    return run(state, operationId, { kind: 'transferPossession', req: req }, draft => transferPossession(draft, req));
+  }
+
+  function transferTitleOp(state, operationId, req) {
+    return run(state, operationId, { kind: 'transferTitle', req: req }, draft => transferTitle(draft, req));
+  }
+
+  function consumeOp(state, operationId, req) {
+    return run(state, operationId, { kind: 'consume', req: req }, draft => consume(draft, req));
+  }
+
+  function createOp(state, operationId, input) {
+    return run(state, operationId, { kind: 'createLot', input: input }, draft => createLot(draft, input));
+  }
+
+  function migrateState(state, opts) {
+    opts = opts || {};
+    if (!state || typeof state !== 'object') return failure('E_MIGRATION', 'нет состояния');
+    ensureState(state);
+    const k = state.kernel;
+    if (k.migration && Number(k.migration.version) >= MIGRATION_VERSION) {
+      state.v = opts.targetVersion || state.v || 3;
+      state.schema = state.v;
+      if (opts.projection) { k.projection = true; installProjection(state); }
+      return { ok: true, already: true, state: state, count: k.migration.count || 0 };
+    }
+    if (Object.keys(k.itemLots || {}).length) return failure('E_MIGRATION', 'kernel уже содержит партии без записи о миграции');
+    const inv = Array.isArray(state.hero && state.hero.inv) ? state.hero.inv : [];
+    let count = 0;
+    const at = nowT(state);
+    for (let i = 0; i < inv.length; i++) {
+      const item = inv[i];
+      if (!item || typeof item !== 'object') return failure('E_MIGRATION', 'старый инвентарь: запись ' + i + ' не объект');
+      const goodId = item.id;
+      if (!id(goodId)) return failure('E_MIGRATION', 'старый инвентарь: запись ' + i + ' без id');
+      if (!knownGood(goodId)) return failure('E_UNKNOWN_GOOD', 'старый инвентарь: неизвестный товар ' + goodId);
+      const qty = Number(item.qty);
+      if (!isFinite(qty) || qty <= 0) return failure('E_MIGRATION', 'старый инвентарь: некорректное количество у ' + goodId);
+      const unique = UNIQUE_GOODS.has(goodId) && qty === 1;
+      const sourceKey = { v: 2, path: 'hero.inv', index: i, item: { id: goodId, qty: qty, name: item.name || '', note: item.note || '', instanceId: item.instanceId || null } };
+      const lotId = 'lot_' + hash(sourceKey);
+      if (k.itemLots[lotId]) return failure('E_MIGRATION', 'коллизия id миграции: ' + lotId);
+      const lot = {
+        id: lotId,
+        goodId: goodId,
+        tracking: unique ? 'individual' : 'bulk',
+        qty: qty,
+        unit: item.unit || unitFor(goodId),
+        title: makeTitle({ kind: 'person', id: 'hero' }, 'ownership'),
+        holder: { kind: 'person', id: 'hero' },
+        place: state.place || 'wharf',
+        quality: item.quality != null && isFinite(Number(item.quality)) ? Number(item.quality) : 100,
+        condition: item.condition != null && isFinite(Number(item.condition)) ? Number(item.condition) : 100,
+        flags: Array.isArray(item.flags) ? item.flags.slice() : [],
+        provenance: [{ cause: 'migration', ref: 'legacy_default', atT: at }],
+        createdAtT: at,
+        updatedAtT: at,
+        rev: Number.isFinite(Number(item.rev)) && Number(item.rev) >= 1 ? Number(item.rev) : 1
+      };
+      if (unique) lot.instanceId = item.instanceId || ('inst_' + hash({ source: sourceKey }));
+      k.itemLots[lotId] = lot;
+      k.labels[lotId] = { name: item.name || '', note: item.note || '', order: i };
+      count++;
+    }
+    k.migration = { version: MIGRATION_VERSION, source: 'hero.inv', policy: 'legacy_default', count: count, atT: at };
+    if (opts.projection) {
+      k.projection = true;
+      installProjection(state);
+    }
+    state.v = opts.targetVersion || 3;
+    state.schema = state.v;
+    return { ok: true, already: false, state: state, count: count };
+  }
+
+  const api = {
+    VERSION: VERSION,
+    MIGRATION_VERSION: MIGRATION_VERSION,
+    UNIQUE_GOODS: UNIQUE_GOODS,
+    empty: emptyKernel,
+    ensureState: ensureState,
+    knownGood: knownGood,
+    unitFor: unitFor,
+    subjectKnown: subjectKnown,
+    validateLot: validateLot,
+    validateRight: validateRight,
+    validateKernel: validateKernel,
+    validate: validateKernel,
+    get: get,
+    getRight: getRight,
+    list: list,
+    create: createLot,
+    receive: receive,
+    destroy: destroyLot,
+    split: split,
+    transferPossession: transferPossession,
+    transferTitle: transferTitle,
+    consume: consume,
+    resolveRight: resolveRight,
+    projectInventory: projectInventory,
+    installProjection: installProjection,
+    isProjectionInstalled: isProjectionInstalled,
+    migrateState: migrateState,
+    run: run,
+    opId: opId,
+    splitOp: splitOp,
+    transferPossessionOp: transferPossessionOp,
+    transferTitleOp: transferTitleOp,
+    consumeOp: consumeOp,
+    createOp: createOp,
+    labelFor: labelFor,
+    noteFor: noteFor
+  };
+  api.ITEMS = {
+    get: get,
+    list: list,
+    validate: function (state, lot, at, key) {
+      if (arguments.length < 2) return validateLot(null, state, '$.lot');
+      return validateLot(state, lot, at, key);
+    },
+    create: createLot,
+    receive: receive,
+    destroy: destroyLot,
+    split: split,
+    transferPossession: transferPossession,
+    transferTitle: transferTitle,
+    consume: consume,
+    projectInventory: projectInventory
+  };
+  api.RIGHTS = {
+    get: getRight,
+    resolve: resolveRight,
+    validate: function (state, right, at, key) {
+      if (arguments.length < 2) return validateRight(null, state, '$.right');
+      return validateRight(state, right, at, key);
+    }
+  };
+  api.TITLES = {
+    validate: function (state, title) {
+      if (arguments.length < 2) { title = state; state = null; }
+      const errs = [];
+      if (typeof KERNEL_VALIDATE !== 'undefined' && KERNEL_VALIDATE) {
+        try { errs.push.apply(errs, KERNEL_VALIDATE.def('Title', title)); } catch (e) { errs.push(e.message); }
+      }
+      if (state) errs.push.apply(errs, titleErrors(state, title, '$.title'));
+      return errs;
+    }
+  };
+  return api;
+})();
+
+
 
 
 /* ---- 03.engine.js ---- */
@@ -2548,6 +3788,7 @@ const ENG = (() => {
       'engine.buy.lodging': 'Lodging',
       'engine.buy.unspecified': 'You did not say what you need. The trader waits.',
       'engine.buy.poor': 'Not enough. {price} — you have {have}.',
+    'engine.buy.stock': 'The bakery has no bread left.',
       'engine.buy.lodging.note': 'They give you a place by the wall, on a shared mattress. Someone nearby snores and scratches.',
       'engine.sell.none': 'There is nothing to sell, or no one to sell it to.',
       'engine.rest.shelter': 'You sleep on the boards with your jacket under you. Rats rustle, but leave you alone.',
@@ -2705,6 +3946,7 @@ const ENG = (() => {
       'engine.buy.lodging': 'Ночлег',
       'engine.buy.unspecified': 'Вы не сказали, что именно нужно. Торговец ждёт.',
       'engine.buy.poor': 'Не хватает. {price} — у вас {have}.',
+    'engine.buy.stock': 'В пекарне не осталось хлеба.',
       'engine.buy.lodging.note': 'Вам дали место у стены, на общем тюфяке. Кто-то рядом храпит и чешется.',
       'engine.sell.none': 'Продать нечего или некому.',
       'engine.rest.shelter': 'Вы спите на досках, подложив ветровку. Крысы шуршат, но не трогают.',
@@ -3361,6 +4603,34 @@ const ENG = (() => {
     return itemWords(item).some(w => text.includes(w));
   }
 
+  function kernelHero() { return { kind: 'person', id: 'hero' }; }
+  function kernelLabel(goodId) {
+    const keys = ['engine.item.' + goodId + '.name', 'engine.buy.' + goodId, 'db.inv.' + goodId + '.name'];
+    for (const key of keys) if (I18N.has(key)) return t(key);
+    return goodId;
+  }
+  function kernelNote(goodId) {
+    const key = 'engine.item.' + goodId + '.note';
+    return I18N.has(key) ? t(key) : '';
+  }
+  function kernelLot(st, goodId) {
+    return KERNEL.list(st, { holder: 'hero', goodId: goodId })[0] || null;
+  }
+  // Купить/скрафтить/подобрать: Kernel сам решает, пополнить bulk-стек
+  // или создать новую source-bound партию. Игровой модуль не трогает ItemLot.
+  function addKernelGoods(draft, goodId, qty, source) {
+    return KERNEL.receive(draft, {
+      goodId: goodId, qty: qty, holder: kernelHero(), source: source,
+      place: draft.place, label: kernelLabel(goodId), note: kernelNote(goodId)
+    });
+  }
+  function kernelOp(prefix) { return prefix + '_' + S().kernel.opSeq + '_' + S().sim.T; }
+  function kernelFail(res, r) {
+    res.tier = 'fail';
+    res.facts.push({ t: 'note', text: (r && r.error) || t('engine.none') });
+    return false;
+  }
+
   function doTake(text, res) {
     const st = S();
     const map = [
@@ -3375,12 +4645,17 @@ const ENG = (() => {
       res.facts.push({ t: 'note', text: t('engine.take.none') });
       return;
     }
-    st.hero.inv.push({
-      id: found.id,
-      name: t('engine.item.' + found.id + '.name'),
-      qty: 1,
-      note: t('engine.item.' + found.id + '.note')
+    const op = 'op_take_' + (st.kernel.opSeq + 1);
+    const out = KERNEL.run(st, op, { action: 'take', goodId: found.id, place: st.place }, draft => {
+      const made = KERNEL.create(draft, {
+        goodId: found.id, qty: 1, holder: kernelHero(), place: draft.place,
+        source: { kind: 'resource', ref: draft.place },
+        label: t('engine.item.' + found.id + '.name'), note: t('engine.item.' + found.id + '.note')
+      });
+      if (!made.ok) return made;
+      return { ok: true, lotId: made.lotId, effects: [made.lotId] };
     });
+    if (!out.ok) { kernelFail(res, out); return; }
     res.tier = 'ok';
     res.facts.push({ t: 'gain', text: t('engine.item.' + found.id + '.name') });
   }
@@ -3430,11 +4705,14 @@ const ENG = (() => {
 
   function doEat(text, res) {
     const st = S();
+    res.eatKind = 'none';
     // вода — бесплатна у реки, колодца и в термах
-    if (/(вод|пить|напит|жажд)|\b(water|drink|thirst|thirsty)\b/.test(text)) {
+    if (/(вод|пить|пью|пьеш|пьет|пьем|пьют|напит|жажд)|\b(water|drink|drinking|thirst|thirsty)\b/.test(text)) {
       const p = place();
       const free = p.tags.includes('river') || ['begijnhof', 'market', 'church'].indexOf(S().place) >= 0;
       const cost = free ? 0 : 1;
+      res.eatKind = 'water';
+      res.eatPaid = !!cost;
       if (st.hero.money.deniers < cost) {
         res.tier = 'fail';
         res.facts.push({ t: 'note', text: t('engine.eat.water.poor') });
@@ -3446,18 +4724,26 @@ const ENG = (() => {
       res.facts.push({ t: 'note', text: t(free ? 'engine.eat.water.free' : 'engine.eat.water.paid') });
       return;
     }
-    const bread = st.hero.inv.find(i => i.id === 'bread');
-    if (bread && /(хлеб|\bbread\b)/.test(text)) {
-      bread.qty--;
-      if (bread.qty <= 0) st.hero.inv = st.hero.inv.filter(i => i !== bread);
-      st.hero.needs.hunger = clamp(st.hero.needs.hunger + 32, 0, 100);
-      st.hero.needs.thirst = clamp(st.hero.needs.thirst - 4, 0, 100);
+    const breadItem = st.hero.inv.find(i => i.id === 'bread');
+    const breadLot = breadItem ? KERNEL.get(st, breadItem.lotId) : null;
+    if (breadLot && /(хлеб|\bbread\b)/.test(text)) {
+      res.eatKind = 'bread';
+      const op = 'op_eat_' + (st.kernel.opSeq + 1);
+      const out = KERNEL.run(st, op, { action: 'eat', lotId: breadLot.id, qty: 1 }, draft => {
+        const ate = KERNEL.consume(draft, { lotId: breadLot.id, qty: 1, need: 'hunger', reason: 'eat' });
+        if (!ate.ok) return ate;
+        draft.hero.needs.hunger = clamp(draft.hero.needs.hunger + 32, 0, 100);
+        draft.hero.needs.thirst = clamp(draft.hero.needs.thirst - 4, 0, 100);
+        return { ok: true, lotId: ate.lotId, qty: 1, effects: [ate.lotId] };
+      });
+      if (!out.ok) { kernelFail(res, out); return; }
       res.facts.push({ t: 'note', text: t('engine.eat.bread') });
       return;
     }
     const pl = place();
     const cost = pl.prices && pl.prices.stew ? pl.prices.stew : 2;
     if (st.hero.money.deniers >= cost) {
+      res.eatKind = 'stew';
       st.hero.money.deniers -= cost;
       st.hero.needs.hunger = clamp(st.hero.needs.hunger + 40, 0, 100);
       st.hero.needs.thirst = clamp(st.hero.needs.thirst + 15, 0, 100);
@@ -3467,6 +4753,27 @@ const ENG = (() => {
     }
     res.tier = 'fail';
     res.facts.push({ t: 'note', text: t('engine.eat.none') });
+  }
+
+  function buyCount(text) {
+    const s = String(text || '').toLowerCase();
+    const words = { один: 1, одна: 1, two: 2, два: 2, две: 2, three: 3, три: 3,
+      four: 4, четыре: 4, five: 5, пять: 5, six: 6, шесть: 6 };
+    const num = s.match(/(\d+)/);
+    if (num) return Math.max(1, Math.min(50, parseInt(num[1], 10) || 1));
+    for (const w of Object.keys(words)) if (s.indexOf(w) >= 0) return words[w];
+    return 1;
+  }
+
+  function legacyPurchase(st, op, item, qty, price) {
+    return KERNEL.run(st, op, { action: 'buy', goodId: item.id, qty: qty, price: price, place: st.place }, draft => {
+      const total = price * qty;
+      if (Number(draft.hero.money.deniers) < total) return { ok: false, code: 'E_MONEY', error: 'не хватает денег' };
+      draft.hero.money.deniers -= total;
+      const made = addKernelGoods(draft, item.id, qty, { kind: 'purchase', ref: draft.place });
+      if (!made.ok) return made;
+      return { ok: true, lotId: made.lotId, qty: qty, paid: total, effects: [made.lotId] };
+    });
   }
 
   function doBuy(text, res) {
@@ -3484,7 +4791,37 @@ const ENG = (() => {
     ];
     const item = map.find(m => m.re.test(text));
     if (!item) { res.tier = 'fail'; res.facts.push({ t: 'note', text: t('engine.buy.unspecified') }); return; }
-    const price = Math.max(1, Math.round((pl.prices && pl.prices[item.key]) || st.world.prices[item.key] || 2));
+    const qty = item.id ? buyCount(text) : 1;
+    if (item.id) {
+      const name = t('engine.buy.' + item.key);
+      const op = 'op_buy_' + (st.kernel.opSeq + 1);
+      const canBridge = typeof TRADE !== 'undefined' && TRADE;
+      const bridgeBread = item.id === 'bread' && canBridge && typeof ECON2 !== 'undefined' && ECON2;
+      const price = Math.max(1, Math.round((pl.prices && pl.prices[item.key]) || st.world.prices[item.key] || 2));
+      const out = bridgeBread
+        ? TRADE.buyBread(st, 'op_buy_bread_' + (st.kernel.opSeq + 1), { qty: qty })
+        : (canBridge && item.id !== 'bread'
+          ? TRADE.buyMarket(st, op, { goodId: item.id, qty: qty, price: price, label: name })
+          : legacyPurchase(st, op, item, qty, price));
+      if (!out.ok) {
+        if (out.code === 'E_STOCK') {
+          res.tier = 'fail';
+          res.facts.push({ t: 'note', text: t('engine.buy.stock') });
+        } else if (out.code === 'E_MONEY') {
+          res.tier = 'fail';
+          res.facts.push({ t: 'note', text: t('engine.buy.poor', {
+            price: money(out.price || price), have: out.have != null ? out.have : st.hero.money.deniers
+          }) });
+        } else {
+          kernelFail(res, out);
+        }
+        return;
+      }
+      res.facts.push({ t: 'spend', text: money(out.paid != null ? out.paid : price * qty) });
+      res.facts.push({ t: 'gain', text: qty > 1 ? qty + ' × ' + name : name });
+      return;
+    }
+    const price = Math.max(1, Math.round((pl.prices && pl.prices.lodging) || st.world.prices.lodging || 2));
     if (st.hero.money.deniers < price) {
       res.tier = 'fail';
       res.facts.push({ t: 'note', text: t('engine.buy.poor', { price: money(price), have: st.hero.money.deniers }) });
@@ -3492,15 +4829,8 @@ const ENG = (() => {
     }
     st.hero.money.deniers -= price;
     res.facts.push({ t: 'spend', text: money(price) });
-    if (item.id) {
-      const name = t('engine.buy.' + item.key);
-      const ex = st.hero.inv.find(i => i.id === item.id);
-      if (ex) ex.qty++; else st.hero.inv.push({ id: item.id, name: name, qty: 1, note: '' });
-      res.facts.push({ t: 'gain', text: name });
-    } else {
-      st.hero.needs.fatigue = clamp(st.hero.needs.fatigue + 40, 0, 100);
-      res.facts.push({ t: 'note', text: t('engine.buy.lodging.note') });
-    }
+    st.hero.needs.fatigue = clamp(st.hero.needs.fatigue + 40, 0, 100);
+    res.facts.push({ t: 'note', text: t('engine.buy.lodging.note') });
   }
 
   function doSell(text, res) {
@@ -3508,9 +4838,16 @@ const ENG = (() => {
     const item = st.hero.inv.find(i => ['cloth', 'bread', 'cord'].includes(i.id) && itemMatches(text, i));
     if (!item) { res.tier = 'fail'; res.facts.push({ t: 'note', text: t('engine.sell.none') }); return; }
     const base = { cloth: 120, bread: 3, cord: 4 }[item.id] || 1;
-    item.qty--;
-    st.hero.money.deniers += base;
-    if (item.qty <= 0) st.hero.inv = st.hero.inv.filter(i => i !== item);
+    const op = 'op_sell_' + (st.kernel.opSeq + 1);
+    const out = KERNEL.run(st, op, { action: 'sell', goodId: item.id, price: base }, draft => {
+      const sold = KERNEL.transferPossession(draft, {
+        lotId: item.lotId, to: { kind: 'foreign', id: 'market' }, qty: 1
+      });
+      if (!sold.ok) return sold;
+      draft.hero.money.deniers += base;
+      return { ok: true, lotId: sold.lotId, qty: 1, effects: [sold.lotId] };
+    });
+    if (!out.ok) { kernelFail(res, out); return; }
     res.facts.push({ t: 'gain', text: money(base) });
   }
 
@@ -3532,6 +4869,20 @@ const ENG = (() => {
     res.facts.push({ t: 'note', text: t('engine.rest.rough') });
   }
 
+  function consumeKernelGood(draft, goodId, qty) {
+    let left = qty;
+    const lots = KERNEL.list(draft, { holder: 'hero', goodId: goodId });
+    for (const lot of lots) {
+      if (left <= 0) break;
+      const take = Math.min(left, lot.qty);
+      const r = KERNEL.consume(draft, { lotId: lot.id, qty: take, reason: 'craft' });
+      if (!r.ok) return r;
+      left -= take;
+    }
+    if (left > 0) return { ok: false, code: 'E_INSUFFICIENT_QTY', error: 'недостаточно ' + goodId };
+    return { ok: true };
+  }
+
   function doCraft(text, res) {
     const st = S();
     const recipes = Object.keys(DATA.recipes);
@@ -3543,8 +4894,8 @@ const ENG = (() => {
       return;
     }
     const haveAll = Object.keys(r.inputs).every(k => {
-      const it = st.hero.inv.find(i => i.id === k);
-      return it && it.qty >= r.inputs[k];
+      const have = st.hero.inv.filter(i => i.id === k).reduce((sum, i) => sum + Number(i.qty || 0), 0);
+      return have >= r.inputs[k];
     });
     if (!haveAll) {
       res.tier = 'fail';
@@ -3555,17 +4906,23 @@ const ENG = (() => {
     }
     const score = S().hero.skills.craft - conditionPenalty();
     res.tier = tierOf(score, r.need);
-    Object.keys(r.inputs).forEach(k => {
-      const it = st.hero.inv.find(i => i.id === k);
-      it.qty -= r.inputs[k];
-      if (it.qty <= 0) st.hero.inv = st.hero.inv.filter(x => x !== it);
-    });
     const mult = res.tier === 'ok' ? 1 : res.tier === 'partial' ? 0.7 : 0.4;
-    Object.keys(r.out).forEach(k => {
-      const q = Math.max(1, Math.round(r.out[k] * mult));
-      const ex = st.hero.inv.find(i => i.id === k);
-      if (ex) ex.qty += q; else st.hero.inv.push({ id: k, name: t('engine.item.' + k + '.name'), qty: q, note: '' });
+    const op = 'op_craft_' + (st.kernel.opSeq + 1);
+    const out = KERNEL.run(st, op, { action: 'craft', key: key, tier: res.tier }, draft => {
+      for (const k of Object.keys(r.inputs)) {
+        const c = consumeKernelGood(draft, k, r.inputs[k]);
+        if (!c.ok) return c;
+      }
+      const effects = [];
+      for (const k of Object.keys(r.out)) {
+        const q = Math.max(1, Math.round(r.out[k] * mult));
+        const made = addKernelGoods(draft, k, q, { kind: 'production', ref: key });
+        if (!made.ok) return made;
+        effects.push(made.lotId);
+      }
+      return { ok: true, effects: effects };
     });
+    if (!out.ok) { kernelFail(res, out); return; }
     res.breakdown.push(t('engine.craft.breakdown', { craft: S().hero.skills.craft, pen: conditionPenalty(), note: r.note }));
     res.facts.push({ t: 'note', text: t(res.tier === 'ok' ? 'engine.craft.ok' : 'engine.craft.partial') });
   }
@@ -3633,7 +4990,9 @@ const ENG = (() => {
       objects_changed: false,
       npc_changed: false,
       visual_action_en: '',
-      visual_action_ru: ''
+      visual_action_ru: '',
+      visual_negative_en: '',
+      eat_kind: res.eatKind || ''
     };
     const intent = res.intent;
     if (/(телефон|смартфон|экран|заряд|phone|smartphone|screen|battery)/.test(text)) {
@@ -3659,8 +5018,28 @@ const ENG = (() => {
       v.visual_action_ru = 'работает';
     } else if (intent === 'eat') {
       v.objects_changed = true;
-      v.visual_action_en = 'the hero eats and drinks';
-      v.visual_action_ru = 'ест';
+      const kind = res.eatKind || 'none';
+      if (kind === 'water' && res.tier !== 'fail') {
+        // В порту воду пьют из горсти/кружки. Хлеб и лишняя посуда в кадре
+        // не появляются: модель иначе дорисовывает «трапезу».
+        v.visual_action_en = res.eatPaid
+          ? 'the hero drinks water from a small plain clay cup, one hand, no food'
+          : 'the hero drinks water from his cupped hand, no cup, no glass, no food';
+        v.visual_action_ru = res.eatPaid ? 'пьёт воду из кружки' : 'пьёт воду из горсти';
+        v.visual_negative_en = 'no bread, no food, no glass, no bottle, no table, no feast';
+      } else if (kind === 'bread') {
+        v.visual_action_en = 'the hero eats a piece of dry bread from his hand, no bowl, no cup, no glass';
+        v.visual_action_ru = 'ест хлеб';
+        v.visual_negative_en = 'no stew, no bowl, no cup, no glass, no table';
+      } else if (kind === 'stew') {
+        v.visual_action_en = 'the hero eats stew from a wooden bowl with a spoon, no bread, no cup, no glass';
+        v.visual_action_ru = 'ест похлёбку';
+        v.visual_negative_en = 'no bread, no glass, no bottle, no table, no feast';
+      } else {
+        v.visual_action_en = 'the hero stands with empty hands, no food and no drink';
+        v.visual_action_ru = 'пустые руки';
+        v.visual_negative_en = 'no bread, no food, no cup, no glass, no table';
+      }
     } else if (intent === 'buy' || intent === 'sell' || intent === 'take' || intent === 'offer') {
       v.objects_changed = true;
       v.visual_action_en = 'the hero hands over goods, coins and cloth close up';
@@ -4624,6 +6003,24 @@ const UI = (() => {
       'ui.cmd.survival.work': 'go to the wharf and ask for work',
       'ui.cmd.survival.water': 'find water and drink', 'ui.cmd.survival.food': 'go to the tavern and eat',
 
+      /* Живой город: карта, сцена, пульс и улицы у поля ввода.
+         Ключи разметки (ui.map.title/here/hint/aria, ui.pulse.title) живут
+         в 00.i18n.js: их применяет I18N.applyDom к статической разметке. */
+      'ui.map.go': 'go — {place}', 'ui.map.none': 'No way out from here.',
+      'ui.pulse.title': 'Town pulse', 'ui.pulse.people': 'People', 'ui.pulse.bread': 'Bread',
+      'ui.pulse.treasury': 'Treasury', 'ui.pulse.deeds': 'Deeds today',
+      'ui.pulse.mill': 'Mill', 'ui.pulse.bakery': 'Bakery',
+      'ui.pulse.quiet': 'Nothing has happened here yet.',
+      'ui.pulse.last': 'Last: {where}, {time}',
+      'ui.stage.ok': 'working', 'ui.stage.strained': 'strained', 'ui.stage.arrears': 'in arrears',
+      'ui.stage.insolvent': 'insolvent', 'ui.stage.halted': 'halted', 'ui.stage.unknown': 'unknown',
+      'ui.day.sep': 'Day {n}',
+      'ui.scene.danger': 'danger {n}', 'ui.scene.people': 'people around: {n}',
+      'ui.tod.night': 'night', 'ui.tod.morning': 'morning', 'ui.tod.noon': 'midday',
+      'ui.tod.evening': 'evening', 'ui.tod.late': 'late evening',
+      'ui.empty.start': 'Start with one step',
+      'ui.empty.look': 'look around', 'ui.empty.work': 'ask for work',
+
       'ui.send.write': 'Write', 'ui.send.busy': 'The world answers',
       'ui.pending.waiting': 'the narrator is taking this turn',
       'ui.pending.sayMyself': 'speak for myself',
@@ -4824,6 +6221,24 @@ const UI = (() => {
       'ui.cmd.trade.bakery': 'открыть пекарню', 'ui.cmd.trade.workshop': 'открыть мастерскую сетей',
       'ui.cmd.survival.work': 'идти на пристань и просить работу',
       'ui.cmd.survival.water': 'найти воду и напиться', 'ui.cmd.survival.food': 'идти в таверну и поесть',
+
+      /* Живой город: карта, сцена, пульс и улицы у поля ввода.
+         Ключи разметки (ui.map.title/here/hint/aria, ui.pulse.title) живут
+         в 00.i18n.js: их применяет I18N.applyDom к статической разметке. */
+      'ui.map.go': 'идти — {place}', 'ui.map.none': 'Отсюда нет выхода.',
+      'ui.pulse.title': 'Пульс города', 'ui.pulse.people': 'Жителей', 'ui.pulse.bread': 'Хлеб',
+      'ui.pulse.treasury': 'Казна', 'ui.pulse.deeds': 'Дел за день',
+      'ui.pulse.mill': 'Мельница', 'ui.pulse.bakery': 'Пекарня',
+      'ui.pulse.quiet': 'Здесь пока ничего не случилось.',
+      'ui.pulse.last': 'Последнее: {where}, {time}',
+      'ui.stage.ok': 'работает', 'ui.stage.strained': 'в напряжении', 'ui.stage.arrears': 'с долгами',
+      'ui.stage.insolvent': 'неплатёжеспособна', 'ui.stage.halted': 'стоит', 'ui.stage.unknown': 'неизвестно',
+      'ui.day.sep': 'День {n}',
+      'ui.scene.danger': 'опасность {n}', 'ui.scene.people': 'рядом людей: {n}',
+      'ui.tod.night': 'ночь', 'ui.tod.morning': 'утро', 'ui.tod.noon': 'полдень',
+      'ui.tod.evening': 'вечер', 'ui.tod.late': 'поздний вечер',
+      'ui.empty.start': 'Начните с одного шага',
+      'ui.empty.look': 'осмотреться', 'ui.empty.work': 'просить работу',
 
       'ui.send.write': 'Записать', 'ui.send.busy': 'Мир отвечает',
       'ui.pending.waiting': 'ход у рассказчика',
@@ -5300,14 +6715,46 @@ const UI = (() => {
     try { last.scrollIntoView({ block: 'end' }); } catch (e) { box.scrollTop = box.scrollHeight; }
   }
 
+  function daySepHTML(day) {
+    return '<div class="day-sep"><span>' + esc(T('ui.day.sep', { n: day })) + '</span></div>';
+  }
+
+  // Пустой мир не должен быть тупиком: три первых шага прямо в записи.
+  function starterActions() {
+    const st = S();
+    const p = DATA.places[st.place] || {};
+    const links = (Array.isArray(p.links) ? p.links : []).filter(id => DATA.places[id]);
+    const list = [{ text: T('ui.empty.look') }];
+    if (links.length) list.push({ text: T('ui.map.go', { place: placeShort(links[0]) }) });
+    list.push({ text: T('ui.empty.work') });
+    return list;
+  }
+
   function renderChronicle() {
     const box = $('chronicle');
     const log = S().log;
     if (!log.length) {
-      box.innerHTML = '<div class="empty-state"><strong>' + T('ui.chronicle.emptyStrong') + '</strong>' + T('ui.chronicle.empty') + '</div>';
+      const starters = starterActions();
+      box.innerHTML = '<div class="empty-state"><strong>' + T('ui.chronicle.emptyStrong') + '</strong>' +
+        T('ui.chronicle.empty') +
+        '<div class="starters"><div class="starters-lab">' + esc(T('ui.empty.start')) + '</div>' +
+        starters.map(s => '<button class="chip" type="button" data-cmd="' + esc(s.text) + '">' + esc(s.text) + '</button>').join('') +
+        '</div></div>';
+      box.querySelectorAll('[data-cmd]').forEach(b => {
+        b.addEventListener('click', () => submit(b.getAttribute('data-cmd')));
+      });
       return;
     }
-    box.innerHTML = log.map(entryHTML).join('');
+    let lastDay = null;
+    const parts = [];
+    log.forEach(e => {
+      if (e && e.day != null && e.day !== lastDay) {
+        lastDay = e.day;
+        parts.push(daySepHTML(e.day));
+      }
+      parts.push(entryHTML(e));
+    });
+    box.innerHTML = parts.join('');
     bindFrames();
   }
 
@@ -5373,6 +6820,13 @@ const UI = (() => {
     const word = w === 'storm' ? T('ui.weather.storm') : w === 'cloud' ? T('ui.weather.cloud') : T('ui.weather.clear');
     $('weather').textContent = word + ', ' + Math.round(S().world.temp) + '°';
     $('modeChip').textContent = ENG.modeLabel();
+    // Полоска суток в шапке: видно, сколько дня уже прожито.
+    const fill = $('dayfill');
+    if (fill) {
+      const c = S().clock;
+      const done = ((Number(c.hour) || 0) * 60 + (Number(c.minute) || 0)) / 1440;
+      fill.style.width = (Math.max(0, Math.min(1, done)) * 100).toFixed(2) + '%';
+    }
   }
 
   function renderNeeds() {
@@ -5413,6 +6867,177 @@ const UI = (() => {
       block(T('ui.know.words'), k.words, T('ui.know.noWords')) +
       block(T('ui.know.people'), met.map(p => p.name + ' — ' + p.role), T('ui.know.noPeople')) +
       block(T('ui.know.rumors'), k.rumors.slice(0, 3), T('ui.know.noRumors'));
+  }
+
+  /* ---------------- Живой город: сцена, карта, пульс, улицы ----------------
+     Всё читается из уже посчитанного состояния: движок не меняется, карта
+     строится из связей мест пака, поэтому работает и для миров сценария. */
+  const MAP_POS = {
+    country: [88, 10], gates: [74, 22], church: [58, 18], begijnhof: [82, 40],
+    belfry: [44, 24], clothhall: [24, 32], market: [46, 48], tavern: [66, 50],
+    wharf: [16, 64], weavers: [32, 76], fullers: [54, 86], dyeworks: [72, 66]
+  };
+
+  function placeShort(id) {
+    const p = (typeof DATA !== 'undefined' && DATA.places) ? DATA.places[id] : null;
+    return (p && (p.short || p.name)) || String(id || '');
+  }
+
+  function placeName(id) {
+    const p = (typeof DATA !== 'undefined' && DATA.places) ? DATA.places[id] : null;
+    return (p && (p.name || p.short)) || String(id || '');
+  }
+
+  function mapFallback(i, n) {
+    const a = (Math.PI * 2 * i) / Math.max(1, n) - Math.PI / 2;
+    return [50 + Math.cos(a) * 34, 50 + Math.sin(a) * 34];
+  }
+
+  function todWord() {
+    const h = Number(S().clock.hour) || 0;
+    if (h < 5) return T('ui.tod.night');
+    if (h < 10) return T('ui.tod.morning');
+    if (h < 15) return T('ui.tod.noon');
+    if (h < 19) return T('ui.tod.evening');
+    if (h < 23) return T('ui.tod.late');
+    return T('ui.tod.night');
+  }
+
+  function clockOfT(value) {
+    const tt = Math.max(0, Math.floor(Number(value) || 0));
+    return { day: Math.floor(tt / 1440) + 1, hour: Math.floor((tt % 1440) / 60), minute: tt % 1440 % 60 };
+  }
+
+  function stageWord(stage) {
+    const known = ['ok', 'strained', 'arrears', 'insolvent', 'halted'];
+    return T('ui.stage.' + (known.indexOf(stage) >= 0 ? stage : 'unknown'));
+  }
+
+  function renderScene() {
+    const box = $('scene');
+    if (!box) return;
+    const st = S();
+    const p = DATA.places[st.place] || {};
+    const danger = Math.max(0, Math.min(5, Number(p.danger) || 0));
+    let dots = '';
+    for (let i = 0; i < 5; i++) dots += '<i' + (i < danger ? ' class="on"' : '') + '></i>';
+    const near = (typeof ENG !== 'undefined' && ENG.npcsHere) ? ENG.npcsHere().length : 0;
+    box.innerHTML = '<div class="scene-name">' + esc(placeName(st.place)) + '</div>' +
+      '<div class="scene-meta">' +
+      '<span class="tod">' + esc(todWord()) + '</span>' +
+      '<span class="dots" title="' + esc(T('ui.scene.danger', { n: danger })) + '">' + dots + '</span>' +
+      '<span>' + esc(T('ui.scene.people', { n: near })) + '</span>' +
+      '</div>';
+  }
+
+  function renderMap() {
+    const box = $('townmap');
+    if (!box) return;
+    const places = DATA.places || {};
+    const ids = Object.keys(places);
+    const st = S();
+    if (ids.length < 2) { box.innerHTML = ''; return; }
+    const pos = {};
+    ids.forEach((id, i) => { pos[id] = MAP_POS[id] || mapFallback(i, ids.length); });
+    const here = st.place;
+    const links = (places[here] && Array.isArray(places[here].links)) ? places[here].links : [];
+    const near = {};
+    links.forEach(id => { if (places[id]) near[id] = true; });
+    const seen = {};
+    let roads = '';
+    ids.forEach(id => {
+      const ls = places[id] && places[id].links;
+      (Array.isArray(ls) ? ls : []).forEach(to => {
+        if (!places[to] || !pos[to] || !pos[id]) return;
+        const key = id < to ? id + '|' + to : to + '|' + id;
+        if (seen[key]) return;
+        seen[key] = true;
+        const hot = (id === here && near[to]) || (to === here && near[id]);
+        roads += '<line class="road' + (hot ? ' hot' : '') + '" x1="' + pos[id][0] + '" y1="' + pos[id][1] +
+          '" x2="' + pos[to][0] + '" y2="' + pos[to][1] + '"/>';
+      });
+    });
+    let nodes = '';
+    ids.forEach(id => {
+      const cls = id === here ? ' here' : (near[id] ? ' near' : ' far');
+      nodes += '<g class="node' + cls + '" data-place="' + esc(id) + '" tabindex="' + (id === here ? '-1' : '0') +
+        '" role="button" aria-label="' + esc(placeShort(id)) + '">' +
+        '<rect x="' + (pos[id][0] - 2.4).toFixed(2) + '" y="' + (pos[id][1] - 2.4).toFixed(2) +
+        '" width="4.8" height="4.8"/>' +
+        (id === here ? '<circle class="halo" cx="' + pos[id][0] + '" cy="' + pos[id][1] + '" r="6.4"/>' : '') +
+        '</g>';
+    });
+    box.innerHTML = '<svg viewBox="0 0 100 100" focusable="false">' +
+      roads + nodes + '</svg>';
+    box.querySelectorAll('.node[data-place]').forEach(node => {
+      const id = node.getAttribute('data-place');
+      const go = () => { if (id === S().place) return; submit(T('ui.map.go', { place: placeShort(id) })); };
+      node.addEventListener('click', go);
+      node.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); go(); }
+      });
+    });
+    const cap = $('mapHere');
+    if (cap) cap.textContent = placeShort(here);
+  }
+
+  function renderStreets() {
+    const box = $('streets');
+    if (!box) return;
+    const st = S();
+    const p = DATA.places[st.place] || {};
+    const links = (Array.isArray(p.links) ? p.links : []).filter(id => DATA.places[id]);
+    if (!links.length) {
+      box.innerHTML = '<span class="street none">' + esc(T('ui.map.none')) + '</span>';
+      return;
+    }
+    box.innerHTML = links.slice(0, 6).map(id =>
+      '<button class="street" type="button" data-cmd="' + esc(T('ui.map.go', { place: placeShort(id) })) + '">' +
+      esc(placeShort(id)) + '</button>').join('');
+    box.querySelectorAll('[data-cmd]').forEach(b => {
+      b.addEventListener('click', () => submit(b.getAttribute('data-cmd')));
+    });
+  }
+
+  function renderPulse() {
+    const box = $('pulse');
+    if (!box) return;
+    const st = S();
+    const list = (st.agents && st.agents.list) ? st.agents.list : null;
+    let people = '—';
+    if (list) {
+      let alive = 0;
+      Object.keys(list).forEach(id => { if (list[id] && list[id].alive) alive++; });
+      people = alive;
+    }
+    const econ = (st.econ2 && st.econ2.firms) ? st.econ2 : null;
+    const price = econ ? econ.price.bread
+      : ((st.world && st.world.prices) ? st.world.prices.bread : null);
+    const rows = [];
+    rows.push([T('ui.pulse.people'), people]);
+    if (price != null) rows.push([T('ui.pulse.bread'), Number(price).toFixed(1)]);
+    if (econ) {
+      rows.push([T('ui.pulse.treasury'), Math.round(econ.town.money)]);
+      rows.push([T('ui.pulse.mill'), stageWord(econ.firms.mill.stage)]);
+      rows.push([T('ui.pulse.bakery'), stageWord(econ.firms.bakery.stage)]);
+    }
+    const journal = (st.agents && Array.isArray(st.agents.journal)) ? st.agents.journal : [];
+    const dayStart = (Math.max(1, Number(st.clock.day) || 1) - 1) * 1440;
+    let today = 0;
+    journal.forEach(r => { if (r && Number(r.t) >= dayStart) today++; });
+    rows.push([T('ui.pulse.deeds'), today]);
+    let html = '<div class="kv">' + rows.map(row =>
+      '<span>' + esc(row[0]) + '</span><b>' + esc(String(row[1])) + '</b>').join('') + '</div>';
+    const last = journal.length ? journal[journal.length - 1] : null;
+    if (last && Number.isFinite(Number(last.t))) {
+      const c = clockOfT(last.t);
+      const where = last.place ? placeShort(last.place) : '';
+      const time = String(c.hour).padStart(2, '0') + ':' + String(c.minute).padStart(2, '0');
+      html += '<p class="note">' + esc(T('ui.pulse.last', { where: where || '—', time: time })) + '</p>';
+    } else {
+      html += '<p class="note">' + esc(T('ui.pulse.quiet')) + '</p>';
+    }
+    box.innerHTML = html;
   }
 
   function renderPanel() {
@@ -5492,10 +7117,14 @@ const UI = (() => {
         '</div>';
     } else if (mode === 'trade') {
       const p = st.world.prices;
+      let breadPrice = p.bread;
+      if (typeof ECON2 !== 'undefined' && ECON2) {
+        try { breadPrice = ECON2.ensure(st).price.bread; } catch (e) { breadPrice = p.bread; }
+      }
       html += '<div class="panel-head"><h2>' + T('ui.trade.title') + '</h2><span class="small">' + T('ui.trade.market') + '</span></div>';
       html += '<div class="kv"><span>' + T('ui.trade.purse') + '</span><b>' + Math.round(st.hero.money.deniers) + '</b><span>' + T('ui.trade.day') + '</span><b>' + st.clock.day + '</b></div>';
       html += '<table class="ledger"><thead><tr><th>' + T('ui.trade.good') + '</th><th class="n">' + T('ui.trade.price') + '</th></tr></thead><tbody>' +
-        '<tr><td>' + T('ui.trade.bread') + '</td><td class="n">' + p.bread.toFixed(1) + '</td></tr>' +
+        '<tr><td>' + T('ui.trade.bread') + '</td><td class="n">' + Number(breadPrice).toFixed(1) + '</td></tr>' +
         '<tr><td>' + T('ui.trade.stew') + '</td><td class="n">' + (p.stew || 2) + '</td></tr>' +
         '<tr><td>' + T('ui.trade.wine') + '</td><td class="n">' + (p.wine_cup || 2) + '</td></tr>' +
         '<tr><td>' + T('ui.trade.lodging') + '</td><td class="n">' + (p.lodging || 3) + '</td></tr>' +
@@ -5554,7 +7183,8 @@ const UI = (() => {
   }
 
   function renderAll() {
-    renderClock(); renderNeeds(); renderInv(); renderKnow(); renderPanel(); renderChips();
+    renderClock(); renderScene(); renderNeeds(); renderInv(); renderMap();
+    renderKnow(); renderPulse(); renderPanel(); renderChips(); renderStreets();
   }
 
   /* ---------------- Ход ---------------- */
@@ -5600,6 +7230,11 @@ const UI = (() => {
     });
 
     const turnId = 'd' + S().clock.day + '-' + Date.now().toString(36);
+    // Не оставляем игрока в тишине: без входа Pollinations отвечает движок.
+    if (webMode() && !HRONIKA_WEB.isConnected() && !bridgeWarned) {
+      toast(T('ui.auth.disconnected'), 'warn');
+      bridgeWarned = true;
+    }
     let reply = null;
     if (liveNarrator() && !cancelled) {
       reply = await askNarrator(res, text, pend, turnId, draw, delta, {
@@ -7954,7 +9589,11 @@ const HRONIKA_WEB = (() => {
   const host = loc.hostname || '';
   const port = loc.port || '';
   const proto = loc.protocol || '';
-  const localServer = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(host) && port === '8765' && proto === 'http:';
+  // start.cmd берёт первый свободный порт 8765..8775; все они — локальный
+  // сервер, а не хостинг. Иначе на 8766 игра включала веб-режим и молча
+  // отдавала ход движку без подключения Pollinations.
+  const localServer = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(host) && proto === 'http:' &&
+    /^(8765|8766|8767|8768|8769|8770|8771|8772|8773|8774|8775)$/.test(port);
   const active = proto === 'https:' || (proto === 'http:' && !localServer);
 
   const API = 'https://gen.pollinations.ai';
@@ -8045,6 +9684,10 @@ const HRONIKA_WEB = (() => {
       'web.scene.talk': 'in conversation',
       'web.scene.work': 'at work',
       'web.scene.eat': 'eating',
+      'web.scene.water': 'drinking water',
+      'web.scene.bread': 'eating bread',
+      'web.scene.stew': 'eating stew',
+      'web.scene.none': 'empty-handed',
       'web.scene.rest': 'resting',
       'web.scene.buy': 'buying',
       'web.scene.sell': 'trading',
@@ -8191,6 +9834,10 @@ const HRONIKA_WEB = (() => {
       'web.scene.talk': 'разговор',
       'web.scene.work': 'работа',
       'web.scene.eat': 'еда',
+      'web.scene.water': 'питьё',
+      'web.scene.bread': 'хлеб',
+      'web.scene.stew': 'похлёбка',
+      'web.scene.none': 'пустые руки',
       'web.scene.rest': 'сон',
       'web.scene.buy': 'покупка',
       'web.scene.sell': 'торг',
@@ -8947,7 +10594,15 @@ const HRONIKA_WEB = (() => {
       if (placeName) bits.push('setting: ' + placeName);
     }
     if (place.not) bits.push('avoid: ' + place.not);
-    bits.push('focus: ' + pick(FOCUS, rnd));
+    if (visual.visual_negative_en) bits.push('avoid: ' + visual.visual_negative_en);
+    // Еда и питьё не должны тонуть в случайных «товарах»: модель принимает
+    // такую подсказку за разрешение дорисовать хлеб, миску и стакан.
+    const focus = visual.eat_kind
+      ? (visual.eat_kind === 'water'
+        ? "the hero's hands and mouth, water only"
+        : "the hero's hands and the food he actually holds")
+      : pick(FOCUS, rnd);
+    bits.push('focus: ' + focus);
     bits.push(pick(SHOTS, rnd));
     bits.push('mood: ' + pick(MOODS, rnd));
     bits.push(pick(DETAILS, rnd));
@@ -8973,12 +10628,13 @@ const HRONIKA_WEB = (() => {
     const place = (memory['место'] || {})['имя'] || packet.place || tr(lang, 'web.msg.unknownPlace');
     const clock = (packet.full || {}).clock || {};
     const part = daypart(clock.hour, lang);
-    const scene = (WEB[lang] && WEB[lang]['web.scene.' + (packet.intent || '')]) || '';
+    const visual = packet.visual || {};
+    const sceneKey = packet.intent === 'eat' && visual.eat_kind ? visual.eat_kind : (packet.intent || '');
+    const scene = (WEB[lang] && WEB[lang]['web.scene.' + sceneKey]) || '';
     const tail = [part, scene].filter(Boolean).join(', ');
     let base = tail ? (place + '. ' + tail) : String(place);
-    const visual = (((packet.visual || {}).visual_action_ru) ||
-      ((packet.visual || {}).visual_action_en) || '');
-    if (visual && tail.indexOf(visual) < 0) base += '. ' + visual.charAt(0).toUpperCase() + visual.slice(1);
+    const visualText = (visual.visual_action_ru || visual.visual_action_en || '');
+    if (visualText && tail.indexOf(visualText) < 0) base += '. ' + visualText.charAt(0).toUpperCase() + visualText.slice(1);
     return base;
   }
 
@@ -12523,6 +14179,206 @@ const ECON2 = (() => {
     ensure: ensure, step: step, priceOf: priceOf, payWage: payWage,
     buyBread: buyBread, loan: loan, repay: repay, trade: trade,
     scenario: scenario, ledger: ledger, validate: validate
+  };
+})();
+
+
+/* ---- 16.trade.js ---- */
+/* 16. МОСТ МЕЖДУ ЭКОНОМИКОЙ И РЕЕСТРОМ ИМУЩЕСТВА.
+   Покупка у существующего предприятия: реальный склад продавца, деньги
+   покупателя/продавца и ItemLot входят в одну транзакцию KERNEL.run.
+   Каталог FIRM_GOODS связывает товар с конкретным предприятием и его полями;
+   добавление второго товара не требует второй копии buyBread.
+   Товары без складского источника идут через buyMarket как внешний рынок. */
+const TRADE = (() => {
+  // goodId -> источник. Поля stockKey/priceKey/soldKey — имена в ECON2.
+  const FIRM_GOODS = {
+    bread: {
+      goodId: 'bread', sellerId: 'bakery',
+      stockKey: 'bread', priceKey: 'bread', soldKey: 'soldBread',
+      totalSoldKey: 'soldBread', totalConsumedKey: 'consumedBread'
+    },
+    flour: {
+      goodId: 'flour', sellerId: 'mill',
+      stockKey: 'flour', priceKey: 'flour', soldKey: 'soldFlour'
+    }
+  };
+
+  function round2(n) { return Math.round(Number(n) * 100) / 100; }
+
+  function fail(code, message, extra) {
+    return Object.assign({ ok: false, code: code, error: message }, extra || {});
+  }
+
+  function labelFor(goodId) {
+    if (typeof I18N !== 'undefined' && I18N && I18N.has) {
+      const keys = ['engine.item.' + goodId + '.name', 'engine.buy.' + goodId, 'db.inv.' + goodId + '.name'];
+      for (const key of keys) if (I18N.has(key)) return I18N.t(key);
+    }
+    return goodId;
+  }
+  function noteFor(goodId) {
+    if (typeof I18N !== 'undefined' && I18N && I18N.has && I18N.has('engine.item.' + goodId + '.note')) {
+      return I18N.t('engine.item.' + goodId + '.note');
+    }
+    return '';
+  }
+
+  // Публичное описание источника: doBuy по нему решает, идти ли в buyFromFirm.
+  function firmSource(goodId) {
+    const s = FIRM_GOODS[goodId];
+    if (!s) return null;
+    return {
+      goodId: s.goodId, sellerId: s.sellerId,
+      stockKey: s.stockKey, priceKey: s.priceKey
+    };
+  }
+
+  function resolveSource(goodId, sellerId) {
+    if (!goodId || !Object.prototype.hasOwnProperty.call(FIRM_GOODS, goodId)) {
+      return { ok: false, code: 'E_NO_SOURCE', error: 'у товара нет складского источника' };
+    }
+    const source = FIRM_GOODS[goodId];
+    if (sellerId && sellerId !== source.sellerId) {
+      return {
+        ok: false, code: 'E_SOURCE',
+        error: 'товар ' + goodId + ' продаётся не на ' + sellerId
+      };
+    }
+    return { ok: true, source: source };
+  }
+
+  // Универсальная покупка из моделируемого склада предприятия.
+  // API: buyFromFirm(state, operationId, { sellerId, goodId, qty|quantity }).
+  function buyFromFirm(state, operationId, opts) {
+    opts = opts || {};
+    const rawQty = opts.qty != null ? opts.qty : opts.quantity;
+    const qty = Number(rawQty == null ? 1 : rawQty);
+    if (!isFinite(qty) || qty <= 0 || Math.floor(qty) !== qty) {
+      return fail('E_QUANTITY', 'количество товара должно быть целым и > 0', { goodId: opts.goodId || null });
+    }
+    const resolved = resolveSource(opts.goodId, opts.sellerId);
+    if (!resolved.ok) return fail(resolved.code, resolved.error, { goodId: opts.goodId || null });
+    const source = resolved.source;
+    if (typeof ECON2 === 'undefined' || !ECON2) {
+      return fail('E_NO_ECONOMY', 'экономика предприятий не загружена', { goodId: source.goodId });
+    }
+
+    // Цену и наличие читаем через лёгкий зонд, не создавая econ2 в state до
+    // транзакции. Если экономики ещё нет, draft создаст её сам.
+    const probe = { econ2: state.econ2 || null };
+    const pe = ECON2.ensure(probe);
+    const probeFirm = pe && pe.firms && pe.firms[source.sellerId];
+    if (!probeFirm) return fail('E_NO_FIRM', 'в экономике нет предприятия ' + source.sellerId);
+    const price = round2(pe.price[source.priceKey]);
+    if (!isFinite(price) || price <= 0) {
+      return fail('E_PRICE', 'у предприятия нет корректной цены на ' + source.goodId);
+    }
+
+    const seller = { kind: 'firm', id: source.sellerId };
+    const payload = {
+      action: 'buy', goodId: source.goodId, qty: qty, price: price,
+      seller: seller, place: state.place
+    };
+    return KERNEL.run(state, operationId, payload, draft => {
+      const eco = draft.econ2 || ECON2.ensure(draft);
+      const firm = eco && eco.firms && eco.firms[source.sellerId];
+      if (!firm) return fail('E_NO_FIRM', 'в состоянии нет предприятия ' + source.sellerId);
+
+      const stock = Number(firm[source.stockKey] || 0);
+      const total = round2(price * qty);
+      if (stock < qty) {
+        return fail('E_STOCK', 'у продавца не хватает товара', {
+          goodId: source.goodId, sellerId: source.sellerId,
+          stock: stock, qty: qty, price: price, have: draft.hero.money.deniers
+        });
+      }
+      if (Number(draft.hero.money.deniers) < total) {
+        return fail('E_MONEY', 'не хватает денег', {
+          goodId: source.goodId, sellerId: source.sellerId,
+          price: total, have: draft.hero.money.deniers, stock: stock
+        });
+      }
+
+      const made = KERNEL.receive(draft, {
+        goodId: source.goodId, qty: qty, holder: { kind: 'person', id: 'hero' },
+        source: { kind: 'purchase', ref: source.sellerId },
+        place: draft.place, label: labelFor(source.goodId), note: noteFor(source.goodId)
+      });
+      if (!made.ok) return made;
+
+      draft.hero.money.deniers = round2(Number(draft.hero.money.deniers) - total);
+      firm.money = round2(Number(firm.money) + total);
+      firm[source.stockKey] = stock - qty;
+      if (source.soldKey) firm[source.soldKey] = Number(firm[source.soldKey] || 0) + qty;
+      if (source.totalSoldKey && eco[source.totalSoldKey] != null) {
+        eco[source.totalSoldKey] = Number(eco[source.totalSoldKey]) + qty;
+      }
+      if (source.totalConsumedKey && eco[source.totalConsumedKey] != null) {
+        eco[source.totalConsumedKey] = Number(eco[source.totalConsumedKey]) + qty;
+      }
+
+      const ecoCheck = ECON2.validate(draft);
+      if (!ecoCheck.ok) {
+        return fail('E_ECONOMY', 'покупка нарушает баланс экономики', { issues: ecoCheck.issues });
+      }
+      return {
+        ok: true, goodId: source.goodId, sellerId: source.sellerId,
+        lotId: made.lotId, qty: qty, paid: total, price: price,
+        seller: seller, source: { kind: 'purchase', ref: source.sellerId },
+        effects: [made.lotId]
+      };
+    });
+  }
+
+  // Совместимый вход этапа B: хлеб — частный случай общего моста.
+  function buyBread(state, operationId, opts) {
+    opts = opts || {};
+    return buyFromFirm(state, operationId, {
+      sellerId: 'bakery', goodId: 'bread',
+      qty: opts.qty != null ? opts.qty : opts.quantity
+    });
+  }
+
+  // Общий адаптер для товаров без складского источника предприятия.
+  // Это явно внешний рынок, а не движение с существующего склада.
+  function buyMarket(state, operationId, opts) {
+    opts = opts || {};
+    const goodId = opts.goodId;
+    const qty = Number(opts.qty == null ? 1 : opts.qty);
+    const price = round2(opts.price);
+    if (!goodId || !isFinite(qty) || qty <= 0 || Math.floor(qty) !== qty) {
+      return fail('E_QUANTITY', 'некорректное количество товара');
+    }
+    if (!isFinite(price) || price <= 0) return fail('E_PRICE', 'некорректная цена товара');
+    const payload = { action: 'buy', goodId: goodId, qty: qty, price: price, place: state.place };
+    return KERNEL.run(state, operationId, payload, draft => {
+      const total = round2(price * qty);
+      if (Number(draft.hero.money.deniers) < total) {
+        return fail('E_MONEY', 'не хватает денег', {
+          price: total, have: draft.hero.money.deniers
+        });
+      }
+      const made = KERNEL.receive(draft, {
+        goodId: goodId, qty: qty, holder: { kind: 'person', id: 'hero' },
+        source: { kind: 'purchase', ref: 'market' },
+        place: draft.place, label: opts.label || labelFor(goodId), note: opts.note || noteFor(goodId)
+      });
+      if (!made.ok) return made;
+      draft.hero.money.deniers = round2(Number(draft.hero.money.deniers) - total);
+      return {
+        ok: true, lotId: made.lotId, qty: qty, paid: total, price: price,
+        source: { kind: 'purchase', ref: 'market' }, effects: [made.lotId]
+      };
+    });
+  }
+
+  return {
+    buyFromFirm: buyFromFirm,
+    buyBread: buyBread,
+    buyMarket: buyMarket,
+    firmSource: firmSource,
+    labelFor: labelFor
   };
 })();
 </script>

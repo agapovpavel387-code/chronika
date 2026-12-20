@@ -33,6 +33,13 @@ body{
   -webkit-font-smoothing:antialiased;
   background-image:radial-gradient(1200px 600px at 50% -200px, #14110c 0%, #0f0e0c 60%);
 }
+/* Атмосфера: мягкая виньетка поверх полотна, но под шапкой и доком.
+   Только затемнение по краям — без «стеклянных» эффектов. */
+body::after{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:12;
+  background:radial-gradient(132% 100% at 50% 34%, rgba(0,0,0,0) 56%, rgba(0,0,0,.44) 100%);
+}
+::selection{background:rgba(192,138,62,.3);color:#fff}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .skip{position:absolute;left:-999px;top:0;background:var(--bronze);color:#1a1409;padding:8px 14px;z-index:50}
 .skip:focus{left:8px;top:8px}
@@ -69,6 +76,9 @@ body{
 .clockbox{text-align:right}
 .clock{font-family:var(--mono);font-size:13px;color:var(--ink);letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .weather{font-family:var(--sans);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);margin-top:3px}
+/* Прожитая часть суток: тонкая полоска под часами. */
+.dayline{position:relative;width:128px;height:2px;background:#211d16;margin:7px 0 0 auto;overflow:hidden}
+#dayfill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--bronze-deep),var(--bronze));transition:width .6s ease}
 .modebox{
   display:flex;align-items:center;gap:8px;
   border:1px solid var(--line);
@@ -157,6 +167,27 @@ body{
 
 /* ---------- Карточки состояния ---------- */
 .card{border:1px solid var(--line-soft);padding:12px 12px 14px;margin-bottom:12px;background:linear-gradient(180deg,#14120e,#12100c)}
+.card{transition:border-color .25s ease}
+.card:hover{border-color:#322a1e}
+/* ---------- Карта города ----------
+   Схема строится из связей мест пака: 12 точек канона и круговая раскладка
+   для миров сценария, где id другие. Подписи — только текущее место. */
+.townmap{margin:2px 0 8px}
+.townmap svg{display:block;width:100%;height:auto;overflow:visible}
+.townmap .road{stroke:#282318;stroke-width:.8}
+.townmap .road.hot{stroke:var(--bronze-deep);stroke-width:1.1}
+.townmap .node{cursor:pointer;outline:none}
+.townmap .node rect{fill:#221e16;stroke:#38301f;stroke-width:.7;transition:fill .2s,stroke .2s,opacity .2s}
+.townmap .node.near rect{fill:#2a2216;stroke:var(--bronze-deep);stroke-width:1}
+.townmap .node.far rect{opacity:.5}
+.townmap .node.here{cursor:default}
+.townmap .node.here rect{fill:var(--bronze);stroke:var(--bronze-bright)}
+.townmap .node.near:hover rect,.townmap .node.far:hover rect{fill:var(--bronze-deep);stroke:var(--bronze);opacity:1}
+.townmap .node:focus-visible rect{stroke:var(--bronze-bright);stroke-width:1.6}
+.townmap .halo{fill:none;stroke:var(--bronze);stroke-width:.6;opacity:.4;animation:breath 3.6s ease-in-out infinite}
+@keyframes breath{0%,100%{opacity:.1}50%{opacity:.5}}
+.map-cap{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-family:var(--sans);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-mute);margin-top:2px}
+.map-cap b{font-family:var(--serif);font-size:13px;letter-spacing:0;text-transform:none;color:var(--bronze);font-weight:600;text-align:right}
 .card h2{
   font-family:var(--sans);
   font-size:10px;
@@ -193,10 +224,18 @@ body{
 .know .empty{color:var(--ink-mute);font-style:italic}
 
 /* ---------- Хроника ---------- */
+/* ---------- Сцена: где вы и как выглядит час ---------- */
+.scene{padding:26px 36px 16px;max-width:760px;margin:0 auto;width:100%;border-bottom:1px solid var(--line-soft)}
+.scene-name{font-family:var(--serif);font-size:21px;line-height:1.2;letter-spacing:-.01em;font-weight:600;color:var(--ink)}
+.scene-meta{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:7px;font-family:var(--sans);font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-mute)}
+.scene-meta .tod{color:var(--bronze)}
+.scene-meta .dots{display:inline-flex;gap:3px;align-items:center}
+.scene-meta .dots i{display:block;width:4px;height:5px;background:#302a20}
+.scene-meta .dots i.on{background:var(--rust)}
+
 .chronicle{
   /* --dock-h задаёт скрипт по фактической высоте нижнего дока */
-  padding:28px 36px calc(var(--dock-h,150px) + 28px);
-  max-width:760px;
+  padding:22px 36px calc(var(--dock-h,150px) + 28px);  max-width:760px;
   margin:0 auto;
   width:100%;
   flex:1 1 auto;
@@ -239,6 +278,17 @@ figure.frame figcaption{display:flex;justify-content:space-between;align-items:b
 
 .empty-state{border:1px dashed var(--line);padding:28px;text-align:center;color:var(--ink-dim);font-family:var(--sans);font-size:13px}
 .empty-state strong{display:block;font-family:var(--serif);font-size:20px;color:var(--ink);margin-bottom:6px;font-weight:600}
+/* Первый экран не должен быть тупиком: три шага прямо в пустой записи. */
+.empty-state .starters{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:18px;padding-top:16px;border-top:1px dashed var(--line-soft)}
+.empty-state .starters-lab{flex:1 0 100%;font-family:var(--sans);font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-mute);margin-bottom:2px}
+.empty-state .starters .chip{color:var(--bronze);border-color:var(--bronze-deep)}
+.empty-state .starters .chip:hover{color:var(--ink);border-color:var(--bronze)}
+/* Разделитель дней в хронике. */
+.day-sep{display:flex;align-items:center;gap:12px;margin:2px 0 22px;font-family:var(--sans);font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--bronze-deep)}
+.day-sep::before,.day-sep::after{content:"";flex:1;height:1px;background:var(--line-soft)}
+.day-sep span{white-space:nowrap}
+.entry .stamp b{transition:color .2s ease}
+.entry:hover .stamp b{color:var(--bronze-bright)}
 
 /* ---------- Док ввода ---------- */
 .dock{
@@ -275,6 +325,12 @@ figure.frame figcaption{display:flex;justify-content:space-between;align-items:b
 }
 .chip:hover{color:var(--ink);border-color:var(--bronze-deep)}
 .chip:focus-visible{outline:2px solid var(--bronze);outline-offset:1px}
+/* Улицы: соседние места прямо у поля ввода — шаг в один клик. */
+.streets{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:7px auto 0;max-width:760px}
+.street{font-family:var(--sans);font-size:11px;letter-spacing:.02em;color:var(--bronze);background:transparent;border:1px solid var(--bronze-deep);padding:4px 9px;cursor:pointer;transition:color .15s,background .15s,border-color .15s}
+.street:hover{color:#171006;background:var(--bronze);border-color:var(--bronze)}
+.street:focus-visible{outline:2px solid var(--bronze);outline-offset:1px}
+.street.none{border-style:dashed;border-color:var(--line-soft);color:var(--ink-mute);cursor:default}
 
 /* ---------- Пульт ---------- */
 .panel-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
@@ -288,6 +344,9 @@ table.ledger .neg{color:#c4735d}
 table.ledger .pos{color:var(--olive)}
 .kv{display:grid;grid-template-columns:1fr auto;gap:3px 10px;font-family:var(--sans);font-size:12px;color:var(--ink-dim);margin:8px 0}
 .kv b{font-family:var(--mono);font-weight:400;color:var(--ink);font-variant-numeric:tabular-nums}
+/* Пульс города: цифры экономики, которые считает движок. */
+.pulse .kv{margin:6px 0 0}
+.pulse .note{margin-top:10px;padding-top:8px;border-top:1px dotted var(--line-soft)}
 .panel-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .note{font-family:var(--sans);font-size:11px;line-height:1.5;color:var(--ink-mute);margin:8px 0 0}
 .badge{display:inline-block;font-family:var(--sans);font-size:9px;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--bronze-deep);color:var(--bronze);padding:2px 6px;margin-bottom:8px}
@@ -444,6 +503,8 @@ body.scenario-open{overflow:hidden}
   .entry{padding-left:0}
   .entry .stamp{position:static;width:auto;text-align:left;margin-bottom:4px}
   .entry .stamp b{display:inline;margin-right:6px}
+  .scene{padding:16px 16px 12px}
+  .streets{gap:5px}
   .dock{padding:14px}
   .composer input{font-size:16px}
 }

@@ -70,7 +70,7 @@ const DB = (() => {
   const WORLDS_KEY = 'chronica.worlds.v1';
   const WORLD_PREFIX = 'chronica.world.';
   const WORLD_SUFFIX = '.v1';
-  const SCHEMA = 2;
+  const SCHEMA = 3;
   const LOG_CAP = 400;
   const ARCHIVE_CAP = 2500;
   const WORLD_LIMIT = 8;
@@ -130,6 +130,7 @@ const DB = (() => {
     const abs = (start.abs && typeof start.abs === 'object') ? Object.assign({}, start.abs) : {};
     const s = {
       v: SCHEMA,
+      schema: SCHEMA,
       wv: DATA.worldVersion,
       worldName: '',
       placeName: '',
@@ -174,6 +175,12 @@ const DB = (() => {
     };
     // T1.1/T1.4: у нового мира сразу есть sim-время и seed-потоки.
     if (typeof SIM !== 'undefined' && SIM && typeof SIM.ensure === 'function') SIM.ensure(s);
+    // A1/A2: новый мир сразу получает Kernel и детерминированные партии
+    // стартового инвентаря. Это миграция genesis, а не игровая операция.
+    if (typeof KERNEL !== 'undefined' && KERNEL) {
+      KERNEL.ensureState(s);
+      KERNEL.migrateState(s, { targetVersion: SCHEMA, projection: true });
+    }
     return s;
   }
 
@@ -197,7 +204,9 @@ const DB = (() => {
 
   function normalize(s) {
     if (!s || typeof s !== 'object') return null;
-    s.v = SCHEMA;
+    if (!s.v) s.v = SCHEMA;
+    // Версию не поднимаем здесь: старые миры должны пройти DB.migrate,
+    // а не получить v3 с пустым Kernel при простой нормализации.
     s.wv = s.wv || DATA.worldVersion;
     // Сейвы до i18n языка не знают: по контракту (§4) они русские.
     if (s.lang !== 'en' && s.lang !== 'ru') s.lang = 'ru';
@@ -222,7 +231,9 @@ const DB = (() => {
     Object.keys(fresh().hero.skills).forEach(k => { h.skills[k] = num(h.skills[k], fresh().hero.skills[k]); });
     h.money = h.money || { deniers: 0 };
     h.money.deniers = Math.max(0, num(h.money.deniers, 0));
-    h.inv = Array.isArray(h.inv) ? h.inv.filter(i => i && i.name) : [];
+    if (!(typeof KERNEL !== 'undefined' && KERNEL && KERNEL.isProjectionInstalled(s))) {
+      h.inv = Array.isArray(h.inv) ? h.inv.filter(i => i && (i.name || i.id)) : [];
+    }
     h.wounds = Array.isArray(h.wounds) ? h.wounds : [];
     h.conditions = Array.isArray(h.conditions) ? h.conditions : [];
     h.repute = h.repute || { wharf: 0, watch: -10, street: 0 };
@@ -302,12 +313,53 @@ const DB = (() => {
     return s;
   }
 
+  function finishKernel(st) {
+    if (typeof KERNEL !== 'undefined' && KERNEL && st && st.kernel && st.kernel.migration) {
+      st.kernel.projection = true;
+      KERNEL.installProjection(st);
+    }
+    return st;
+  }
+
   function migrate(parsed) {
     if (!parsed || typeof parsed !== 'object') return null;
     const v = num(parsed.v, 1);
     if (v > SCHEMA) return null;             // сохранение из будущего — не трогаем
     if (v < 1) return null;
-    return normalize(parsed);                // v1 → v2: добавляем id, архив, mem
+    let st = normalize(clone(parsed));        // v1 → v2: id, архив, mem
+    if (typeof KERNEL !== 'undefined' && KERNEL) {
+      const res = KERNEL.migrateState(st, { targetVersion: SCHEMA });
+      if (!res.ok) return null;
+      st = res.state;
+    }
+    return finishKernel(normalize(st));
+  }
+
+  // Публичная миграция не меняет исходное состояние: диагностика и загрузка
+  // получают новый объект, а при ошибке старый остаётся доступным.
+  function migrateState(source, targetVersion) {
+    const copy = clone(source);
+    const v = num(copy && copy.v, 1);
+    const target = targetVersion == null ? SCHEMA : Number(targetVersion);
+    if (!copy || v > SCHEMA || v < 1) {
+      return { ok: false, code: 'E_MIGRATION', error: 'версия сохранения несовместима: ' + v };
+    }
+    if (!isFinite(target) || target < 1 || target > SCHEMA) {
+      return { ok: false, code: 'E_MIGRATION', error: 'неподдерживаемая целевая версия: ' + targetVersion };
+    }
+    let st = normalize(copy);
+    if (typeof KERNEL !== 'undefined' && KERNEL) {
+      const res = KERNEL.migrateState(st, { targetVersion: SCHEMA });
+      if (!res.ok) return res;
+      st = res.state;
+    }
+    st = normalize(st);
+    if (typeof KERNEL !== 'undefined' && KERNEL && st.kernel && st.kernel.migration) {
+      st.kernel.projection = true;
+      KERNEL.installProjection(st);
+    }
+    const report = validate(st);
+    return { ok: report.ok, state: st, report: report, issues: report.issues };
   }
 
   /* ---------- хранилище: аккуратные чтение/запись ---------- */
@@ -764,11 +816,112 @@ const DB = (() => {
   }
 
   /* ---------- проверка целостности ---------- */
+  const KERNEL_COLLECTIONS = {
+    itemLots: 'ItemLot',
+    rights: 'Right',
+    deals: 'Deal',
+    contracts: 'Contract',
+    obligations: 'Obligation',
+    entities: 'EntityRecord',
+    accounts: 'Account',
+    households: 'Household',
+    postings: 'Posting'
+  };
+
+  function kernelSubjectKnown(s, kind, id) {
+    if (!id) return false;
+    if (kind === 'person' && s.hero && (s.hero.id === id || id === 'hero')) return true;
+    if (s.people && s.people[id]) return true;
+    if (s.agents && s.agents.list && s.agents.list[id]) return true;
+    if (s.kernel && s.kernel.entities && s.kernel.entities[id]) return true;
+    if (s.kernel && s.kernel.households && s.kernel.households[id]) return true;
+    return false;
+  }
+
+  function kernelCollection(k, key) {
+    const v = k[key];
+    if (v == null) return [];
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'object') return Object.keys(v).map(id => v[id]);
+    return [v];
+  }
+
+  function validateKernelContracts(s) {
+    if (typeof KERNEL !== 'undefined' && KERNEL && typeof KERNEL.validateKernel === 'function') {
+      return KERNEL.validateKernel(s);
+    }
+    const report = { schema: [], semantic: [], compatibility: [] };
+    if (typeof KERNEL_VALIDATE === 'undefined' || !KERNEL_VALIDATE) {
+      report.compatibility.push('контракты ядра не подключены');
+      return report;
+    }
+    const k = s.kernel;
+    if (k == null) {
+      // До A1 ядро ещё не является частью сохранения. Это предупреждение,
+      // а не ошибка: старые сейвы обязаны оставаться загружаемыми.
+      report.compatibility.push('ядро не создано: сохранение использует старую модель инвентаря');
+      return report;
+    }
+    if (typeof k !== 'object' || Array.isArray(k)) {
+      report.schema.push('kernel: должен быть объектом');
+      return report;
+    }
+    if (k.schema !== 1) report.compatibility.push('kernel.schema ' + k.schema + ' вместо 1');
+    Object.keys(KERNEL_COLLECTIONS).forEach(key => {
+      const def = KERNEL_COLLECTIONS[key];
+      if (k[key] == null) return;
+      const rows = kernelCollection(k, key);
+      rows.forEach((row, i) => {
+        const label = 'kernel.' + key + '[' + i + ']';
+        let errs = [];
+        try {
+          errs = KERNEL_VALIDATE.def(def, row);
+        } catch (e) {
+          errs = [label + ': ' + e.message];
+        }
+        errs.forEach(msg => report.schema.push(msg.replace(/^\$/, label)));
+      });
+    });
+
+    // Ссылочная целостность: субъекты и владельцы не должны быть выдуманы.
+    kernelCollection(k, 'itemLots').forEach((lot, i) => {
+      const label = 'kernel.itemLots[' + i + ']';
+      if (lot && lot.holder && !kernelSubjectKnown(s, lot.holder.kind, lot.holder.id)) {
+        report.semantic.push(label + ': неизвестный держатель ' + lot.holder.id);
+      }
+      if (lot && lot.title && Array.isArray(lot.title.claims)) {
+        lot.title.claims.forEach((claim, j) => {
+          if (claim && claim.subject && !kernelSubjectKnown(s, claim.subject.kind, claim.subject.id)) {
+            report.semantic.push(label + '.title.claims[' + j + ']: неизвестный субъект ' + claim.subject.id);
+          }
+        });
+      }
+    });
+    kernelCollection(k, 'rights').forEach((right, i) => {
+      const label = 'kernel.rights[' + i + ']';
+      if (right && right.subject && !kernelSubjectKnown(s, right.subject.kind, right.subject.id)) {
+        report.semantic.push(label + ': неизвестный субъект ' + right.subject.id);
+      }
+    });
+    kernelCollection(k, 'accounts').forEach((account, i) => {
+      const label = 'kernel.accounts[' + i + ']';
+      if (account && account.owner && !kernelSubjectKnown(s, account.owner.kind, account.owner.id)) {
+        report.semantic.push(label + ': неизвестный владелец ' + account.owner.id);
+      }
+    });
+    return report;
+  }
+
   function validate(s) {
     s = s || state;
     const issues = [];
-    if (!s) return { ok: false, issues: ['нет состояния'] };
-    if (s.v !== SCHEMA) issues.push('версия схемы ' + s.v + ' вместо ' + SCHEMA);
+    const report = { schema: [], semantic: [], compatibility: [] };
+    if (!s) return { ok: false, issues: ['нет состояния'], schema: [], semantic: [], compatibility: [] };
+    const versionCompat = [];
+    if (s.v > SCHEMA) issues.push('версия схемы ' + s.v + ' новее ' + SCHEMA);
+    else if (s.v < SCHEMA) versionCompat.push('требуется миграция v' + s.v + ' → v' + SCHEMA);
+    if (s.schema != null && Number(s.schema) > SCHEMA) issues.push('schema новее ' + SCHEMA);
+    else if (s.schema != null && Number(s.schema) < SCHEMA) versionCompat.push('schema ' + s.schema + ' требует миграции');
     if (!s.clock || typeof s.clock.day !== 'number') issues.push('нет часов');
     if (!s.hero) issues.push('нет героя');
     else {
@@ -816,7 +969,23 @@ const DB = (() => {
       if (!s.econ.town || !Number.isFinite(Number(s.econ.town.money)) || Number(s.econ.town.money) < 0) issues.push('казна вне диапазона');
       if (!s.econ.stock || !Number.isFinite(Number(s.econ.stock.grain)) || !Number.isFinite(Number(s.econ.stock.bread))) issues.push('запасы вне диапазона');
     }
-    return { ok: issues.length === 0, issues };
+
+    // A0: контракты ядра подключаются к реальному DB.validate.
+    // Отчёт разделён: schema/semantic блокируют валидность,
+    // compatibility только сообщает о старом сохранении.
+    const kernel = validateKernelContracts(s);
+    report.schema = kernel.schema;
+    report.semantic = kernel.semantic;
+    report.compatibility = versionCompat.concat(kernel.compatibility);
+    issues.push.apply(issues, report.schema);
+    issues.push.apply(issues, report.semantic);
+    return {
+      ok: issues.length === 0,
+      issues,
+      schema: report.schema,
+      semantic: report.semantic,
+      compatibility: report.compatibility
+    };
   }
 
   // Есть ли в браузере сохранение (нужно, чтобы не затереть его серверным).
@@ -869,6 +1038,10 @@ const DB = (() => {
     if (!st) st = fresh();
     st.wv = String(rec.world.wv || entry.wv || st.wv);
     st = normalize(st);
+    if (typeof KERNEL !== 'undefined' && KERNEL) {
+      KERNEL.ensureState(st);
+      if (st.kernel.projection) KERNEL.installProjection(st);
+    }
     st.worldName = entry.title || st.worldName;
 
     state = st;
@@ -935,7 +1108,7 @@ const DB = (() => {
 
   return {
     boot, save, reset, snapshot, restore, exportJSON, importJSON, exportBundle, importBundle, hasSave,
-    validate, pushEntry, nextId,
+    validate, migrate: migrateState, pushEntry, nextId,
     worlds, activeWorld, createWorld, activateWorld, deleteWorld, renameWorld,
     get state() { return state; },
     get activeWorldId() { return activeId; },

@@ -7,6 +7,7 @@
 (HTML + папка media рядом) открывается двойным щелчком и показывает кадры.
 """
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -15,6 +16,22 @@ SRC = ROOT / "src"
 MEDIA_SRC = ROOT.parent / "lore" / "images"
 MEDIA_DST = ROOT / "media"
 IMAGE_EXT = {".jpeg", ".jpg", ".png", ".webp"}
+
+# Контракты ядра обязаны быть встроены до сборки. Если bundle обновили,
+# а 00z.contracts.js не пересобрали — лучше упасть, чем выпустить старую схему.
+CONTRACT_BUNDLE = ROOT.parent / "contracts" / "kernel" / "kernel.contracts.json"
+CONTRACT_EMBED = SRC / "js" / "00z.contracts.js"
+if CONTRACT_BUNDLE.exists():
+    if not CONTRACT_EMBED.exists():
+        raise SystemExit("Нет src/js/00z.contracts.js: запусти node tools/kernel_contracts_embed.mjs")
+    embed_text = CONTRACT_EMBED.read_text(encoding="utf-8")
+    match = re.search(r"var KERNEL_CONTRACTS = (.*?);\n\nvar KERNEL_VALIDATE", embed_text, re.S)
+    if not match:
+        raise SystemExit("00z.contracts.js не содержит ожидаемый KERNEL_CONTRACTS")
+    embedded = json.loads(match.group(1))
+    bundle = json.loads(CONTRACT_BUNDLE.read_text(encoding="utf-8"))
+    if embedded != bundle:
+        raise SystemExit("00z.contracts.js устарел: запусти node tools/kernel_contracts_embed.mjs")
 
 css = (SRC / "app.css").read_text(encoding="utf-8")
 

@@ -132,6 +132,7 @@ const ENG = (() => {
       'engine.buy.lodging': 'Lodging',
       'engine.buy.unspecified': 'You did not say what you need. The trader waits.',
       'engine.buy.poor': 'Not enough. {price} — you have {have}.',
+    'engine.buy.stock': 'The bakery has no bread left.',
       'engine.buy.lodging.note': 'They give you a place by the wall, on a shared mattress. Someone nearby snores and scratches.',
       'engine.sell.none': 'There is nothing to sell, or no one to sell it to.',
       'engine.rest.shelter': 'You sleep on the boards with your jacket under you. Rats rustle, but leave you alone.',
@@ -289,6 +290,7 @@ const ENG = (() => {
       'engine.buy.lodging': 'Ночлег',
       'engine.buy.unspecified': 'Вы не сказали, что именно нужно. Торговец ждёт.',
       'engine.buy.poor': 'Не хватает. {price} — у вас {have}.',
+    'engine.buy.stock': 'В пекарне не осталось хлеба.',
       'engine.buy.lodging.note': 'Вам дали место у стены, на общем тюфяке. Кто-то рядом храпит и чешется.',
       'engine.sell.none': 'Продать нечего или некому.',
       'engine.rest.shelter': 'Вы спите на досках, подложив ветровку. Крысы шуршат, но не трогают.',
@@ -945,6 +947,34 @@ const ENG = (() => {
     return itemWords(item).some(w => text.includes(w));
   }
 
+  function kernelHero() { return { kind: 'person', id: 'hero' }; }
+  function kernelLabel(goodId) {
+    const keys = ['engine.item.' + goodId + '.name', 'engine.buy.' + goodId, 'db.inv.' + goodId + '.name'];
+    for (const key of keys) if (I18N.has(key)) return t(key);
+    return goodId;
+  }
+  function kernelNote(goodId) {
+    const key = 'engine.item.' + goodId + '.note';
+    return I18N.has(key) ? t(key) : '';
+  }
+  function kernelLot(st, goodId) {
+    return KERNEL.list(st, { holder: 'hero', goodId: goodId })[0] || null;
+  }
+  // Купить/скрафтить/подобрать: Kernel сам решает, пополнить bulk-стек
+  // или создать новую source-bound партию. Игровой модуль не трогает ItemLot.
+  function addKernelGoods(draft, goodId, qty, source) {
+    return KERNEL.receive(draft, {
+      goodId: goodId, qty: qty, holder: kernelHero(), source: source,
+      place: draft.place, label: kernelLabel(goodId), note: kernelNote(goodId)
+    });
+  }
+  function kernelOp(prefix) { return prefix + '_' + S().kernel.opSeq + '_' + S().sim.T; }
+  function kernelFail(res, r) {
+    res.tier = 'fail';
+    res.facts.push({ t: 'note', text: (r && r.error) || t('engine.none') });
+    return false;
+  }
+
   function doTake(text, res) {
     const st = S();
     const map = [
@@ -959,12 +989,17 @@ const ENG = (() => {
       res.facts.push({ t: 'note', text: t('engine.take.none') });
       return;
     }
-    st.hero.inv.push({
-      id: found.id,
-      name: t('engine.item.' + found.id + '.name'),
-      qty: 1,
-      note: t('engine.item.' + found.id + '.note')
+    const op = 'op_take_' + (st.kernel.opSeq + 1);
+    const out = KERNEL.run(st, op, { action: 'take', goodId: found.id, place: st.place }, draft => {
+      const made = KERNEL.create(draft, {
+        goodId: found.id, qty: 1, holder: kernelHero(), place: draft.place,
+        source: { kind: 'resource', ref: draft.place },
+        label: t('engine.item.' + found.id + '.name'), note: t('engine.item.' + found.id + '.note')
+      });
+      if (!made.ok) return made;
+      return { ok: true, lotId: made.lotId, effects: [made.lotId] };
     });
+    if (!out.ok) { kernelFail(res, out); return; }
     res.tier = 'ok';
     res.facts.push({ t: 'gain', text: t('engine.item.' + found.id + '.name') });
   }
@@ -1014,11 +1049,14 @@ const ENG = (() => {
 
   function doEat(text, res) {
     const st = S();
+    res.eatKind = 'none';
     // вода — бесплатна у реки, колодца и в термах
-    if (/(вод|пить|напит|жажд)|\b(water|drink|thirst|thirsty)\b/.test(text)) {
+    if (/(вод|пить|пью|пьеш|пьет|пьем|пьют|напит|жажд)|\b(water|drink|drinking|thirst|thirsty)\b/.test(text)) {
       const p = place();
       const free = p.tags.includes('river') || ['begijnhof', 'market', 'church'].indexOf(S().place) >= 0;
       const cost = free ? 0 : 1;
+      res.eatKind = 'water';
+      res.eatPaid = !!cost;
       if (st.hero.money.deniers < cost) {
         res.tier = 'fail';
         res.facts.push({ t: 'note', text: t('engine.eat.water.poor') });
@@ -1030,18 +1068,26 @@ const ENG = (() => {
       res.facts.push({ t: 'note', text: t(free ? 'engine.eat.water.free' : 'engine.eat.water.paid') });
       return;
     }
-    const bread = st.hero.inv.find(i => i.id === 'bread');
-    if (bread && /(хлеб|\bbread\b)/.test(text)) {
-      bread.qty--;
-      if (bread.qty <= 0) st.hero.inv = st.hero.inv.filter(i => i !== bread);
-      st.hero.needs.hunger = clamp(st.hero.needs.hunger + 32, 0, 100);
-      st.hero.needs.thirst = clamp(st.hero.needs.thirst - 4, 0, 100);
+    const breadItem = st.hero.inv.find(i => i.id === 'bread');
+    const breadLot = breadItem ? KERNEL.get(st, breadItem.lotId) : null;
+    if (breadLot && /(хлеб|\bbread\b)/.test(text)) {
+      res.eatKind = 'bread';
+      const op = 'op_eat_' + (st.kernel.opSeq + 1);
+      const out = KERNEL.run(st, op, { action: 'eat', lotId: breadLot.id, qty: 1 }, draft => {
+        const ate = KERNEL.consume(draft, { lotId: breadLot.id, qty: 1, need: 'hunger', reason: 'eat' });
+        if (!ate.ok) return ate;
+        draft.hero.needs.hunger = clamp(draft.hero.needs.hunger + 32, 0, 100);
+        draft.hero.needs.thirst = clamp(draft.hero.needs.thirst - 4, 0, 100);
+        return { ok: true, lotId: ate.lotId, qty: 1, effects: [ate.lotId] };
+      });
+      if (!out.ok) { kernelFail(res, out); return; }
       res.facts.push({ t: 'note', text: t('engine.eat.bread') });
       return;
     }
     const pl = place();
     const cost = pl.prices && pl.prices.stew ? pl.prices.stew : 2;
     if (st.hero.money.deniers >= cost) {
+      res.eatKind = 'stew';
       st.hero.money.deniers -= cost;
       st.hero.needs.hunger = clamp(st.hero.needs.hunger + 40, 0, 100);
       st.hero.needs.thirst = clamp(st.hero.needs.thirst + 15, 0, 100);
@@ -1051,6 +1097,27 @@ const ENG = (() => {
     }
     res.tier = 'fail';
     res.facts.push({ t: 'note', text: t('engine.eat.none') });
+  }
+
+  function buyCount(text) {
+    const s = String(text || '').toLowerCase();
+    const words = { один: 1, одна: 1, two: 2, два: 2, две: 2, three: 3, три: 3,
+      four: 4, четыре: 4, five: 5, пять: 5, six: 6, шесть: 6 };
+    const num = s.match(/(\d+)/);
+    if (num) return Math.max(1, Math.min(50, parseInt(num[1], 10) || 1));
+    for (const w of Object.keys(words)) if (s.indexOf(w) >= 0) return words[w];
+    return 1;
+  }
+
+  function legacyPurchase(st, op, item, qty, price) {
+    return KERNEL.run(st, op, { action: 'buy', goodId: item.id, qty: qty, price: price, place: st.place }, draft => {
+      const total = price * qty;
+      if (Number(draft.hero.money.deniers) < total) return { ok: false, code: 'E_MONEY', error: 'не хватает денег' };
+      draft.hero.money.deniers -= total;
+      const made = addKernelGoods(draft, item.id, qty, { kind: 'purchase', ref: draft.place });
+      if (!made.ok) return made;
+      return { ok: true, lotId: made.lotId, qty: qty, paid: total, effects: [made.lotId] };
+    });
   }
 
   function doBuy(text, res) {
@@ -1068,7 +1135,37 @@ const ENG = (() => {
     ];
     const item = map.find(m => m.re.test(text));
     if (!item) { res.tier = 'fail'; res.facts.push({ t: 'note', text: t('engine.buy.unspecified') }); return; }
-    const price = Math.max(1, Math.round((pl.prices && pl.prices[item.key]) || st.world.prices[item.key] || 2));
+    const qty = item.id ? buyCount(text) : 1;
+    if (item.id) {
+      const name = t('engine.buy.' + item.key);
+      const op = 'op_buy_' + (st.kernel.opSeq + 1);
+      const canBridge = typeof TRADE !== 'undefined' && TRADE;
+      const bridgeBread = item.id === 'bread' && canBridge && typeof ECON2 !== 'undefined' && ECON2;
+      const price = Math.max(1, Math.round((pl.prices && pl.prices[item.key]) || st.world.prices[item.key] || 2));
+      const out = bridgeBread
+        ? TRADE.buyBread(st, 'op_buy_bread_' + (st.kernel.opSeq + 1), { qty: qty })
+        : (canBridge && item.id !== 'bread'
+          ? TRADE.buyMarket(st, op, { goodId: item.id, qty: qty, price: price, label: name })
+          : legacyPurchase(st, op, item, qty, price));
+      if (!out.ok) {
+        if (out.code === 'E_STOCK') {
+          res.tier = 'fail';
+          res.facts.push({ t: 'note', text: t('engine.buy.stock') });
+        } else if (out.code === 'E_MONEY') {
+          res.tier = 'fail';
+          res.facts.push({ t: 'note', text: t('engine.buy.poor', {
+            price: money(out.price || price), have: out.have != null ? out.have : st.hero.money.deniers
+          }) });
+        } else {
+          kernelFail(res, out);
+        }
+        return;
+      }
+      res.facts.push({ t: 'spend', text: money(out.paid != null ? out.paid : price * qty) });
+      res.facts.push({ t: 'gain', text: qty > 1 ? qty + ' × ' + name : name });
+      return;
+    }
+    const price = Math.max(1, Math.round((pl.prices && pl.prices.lodging) || st.world.prices.lodging || 2));
     if (st.hero.money.deniers < price) {
       res.tier = 'fail';
       res.facts.push({ t: 'note', text: t('engine.buy.poor', { price: money(price), have: st.hero.money.deniers }) });
@@ -1076,15 +1173,8 @@ const ENG = (() => {
     }
     st.hero.money.deniers -= price;
     res.facts.push({ t: 'spend', text: money(price) });
-    if (item.id) {
-      const name = t('engine.buy.' + item.key);
-      const ex = st.hero.inv.find(i => i.id === item.id);
-      if (ex) ex.qty++; else st.hero.inv.push({ id: item.id, name: name, qty: 1, note: '' });
-      res.facts.push({ t: 'gain', text: name });
-    } else {
-      st.hero.needs.fatigue = clamp(st.hero.needs.fatigue + 40, 0, 100);
-      res.facts.push({ t: 'note', text: t('engine.buy.lodging.note') });
-    }
+    st.hero.needs.fatigue = clamp(st.hero.needs.fatigue + 40, 0, 100);
+    res.facts.push({ t: 'note', text: t('engine.buy.lodging.note') });
   }
 
   function doSell(text, res) {
@@ -1092,9 +1182,16 @@ const ENG = (() => {
     const item = st.hero.inv.find(i => ['cloth', 'bread', 'cord'].includes(i.id) && itemMatches(text, i));
     if (!item) { res.tier = 'fail'; res.facts.push({ t: 'note', text: t('engine.sell.none') }); return; }
     const base = { cloth: 120, bread: 3, cord: 4 }[item.id] || 1;
-    item.qty--;
-    st.hero.money.deniers += base;
-    if (item.qty <= 0) st.hero.inv = st.hero.inv.filter(i => i !== item);
+    const op = 'op_sell_' + (st.kernel.opSeq + 1);
+    const out = KERNEL.run(st, op, { action: 'sell', goodId: item.id, price: base }, draft => {
+      const sold = KERNEL.transferPossession(draft, {
+        lotId: item.lotId, to: { kind: 'foreign', id: 'market' }, qty: 1
+      });
+      if (!sold.ok) return sold;
+      draft.hero.money.deniers += base;
+      return { ok: true, lotId: sold.lotId, qty: 1, effects: [sold.lotId] };
+    });
+    if (!out.ok) { kernelFail(res, out); return; }
     res.facts.push({ t: 'gain', text: money(base) });
   }
 
@@ -1116,6 +1213,20 @@ const ENG = (() => {
     res.facts.push({ t: 'note', text: t('engine.rest.rough') });
   }
 
+  function consumeKernelGood(draft, goodId, qty) {
+    let left = qty;
+    const lots = KERNEL.list(draft, { holder: 'hero', goodId: goodId });
+    for (const lot of lots) {
+      if (left <= 0) break;
+      const take = Math.min(left, lot.qty);
+      const r = KERNEL.consume(draft, { lotId: lot.id, qty: take, reason: 'craft' });
+      if (!r.ok) return r;
+      left -= take;
+    }
+    if (left > 0) return { ok: false, code: 'E_INSUFFICIENT_QTY', error: 'недостаточно ' + goodId };
+    return { ok: true };
+  }
+
   function doCraft(text, res) {
     const st = S();
     const recipes = Object.keys(DATA.recipes);
@@ -1127,8 +1238,8 @@ const ENG = (() => {
       return;
     }
     const haveAll = Object.keys(r.inputs).every(k => {
-      const it = st.hero.inv.find(i => i.id === k);
-      return it && it.qty >= r.inputs[k];
+      const have = st.hero.inv.filter(i => i.id === k).reduce((sum, i) => sum + Number(i.qty || 0), 0);
+      return have >= r.inputs[k];
     });
     if (!haveAll) {
       res.tier = 'fail';
@@ -1139,17 +1250,23 @@ const ENG = (() => {
     }
     const score = S().hero.skills.craft - conditionPenalty();
     res.tier = tierOf(score, r.need);
-    Object.keys(r.inputs).forEach(k => {
-      const it = st.hero.inv.find(i => i.id === k);
-      it.qty -= r.inputs[k];
-      if (it.qty <= 0) st.hero.inv = st.hero.inv.filter(x => x !== it);
-    });
     const mult = res.tier === 'ok' ? 1 : res.tier === 'partial' ? 0.7 : 0.4;
-    Object.keys(r.out).forEach(k => {
-      const q = Math.max(1, Math.round(r.out[k] * mult));
-      const ex = st.hero.inv.find(i => i.id === k);
-      if (ex) ex.qty += q; else st.hero.inv.push({ id: k, name: t('engine.item.' + k + '.name'), qty: q, note: '' });
+    const op = 'op_craft_' + (st.kernel.opSeq + 1);
+    const out = KERNEL.run(st, op, { action: 'craft', key: key, tier: res.tier }, draft => {
+      for (const k of Object.keys(r.inputs)) {
+        const c = consumeKernelGood(draft, k, r.inputs[k]);
+        if (!c.ok) return c;
+      }
+      const effects = [];
+      for (const k of Object.keys(r.out)) {
+        const q = Math.max(1, Math.round(r.out[k] * mult));
+        const made = addKernelGoods(draft, k, q, { kind: 'production', ref: key });
+        if (!made.ok) return made;
+        effects.push(made.lotId);
+      }
+      return { ok: true, effects: effects };
     });
+    if (!out.ok) { kernelFail(res, out); return; }
     res.breakdown.push(t('engine.craft.breakdown', { craft: S().hero.skills.craft, pen: conditionPenalty(), note: r.note }));
     res.facts.push({ t: 'note', text: t(res.tier === 'ok' ? 'engine.craft.ok' : 'engine.craft.partial') });
   }
@@ -1217,7 +1334,9 @@ const ENG = (() => {
       objects_changed: false,
       npc_changed: false,
       visual_action_en: '',
-      visual_action_ru: ''
+      visual_action_ru: '',
+      visual_negative_en: '',
+      eat_kind: res.eatKind || ''
     };
     const intent = res.intent;
     if (/(телефон|смартфон|экран|заряд|phone|smartphone|screen|battery)/.test(text)) {
@@ -1243,8 +1362,28 @@ const ENG = (() => {
       v.visual_action_ru = 'работает';
     } else if (intent === 'eat') {
       v.objects_changed = true;
-      v.visual_action_en = 'the hero eats and drinks';
-      v.visual_action_ru = 'ест';
+      const kind = res.eatKind || 'none';
+      if (kind === 'water' && res.tier !== 'fail') {
+        // В порту воду пьют из горсти/кружки. Хлеб и лишняя посуда в кадре
+        // не появляются: модель иначе дорисовывает «трапезу».
+        v.visual_action_en = res.eatPaid
+          ? 'the hero drinks water from a small plain clay cup, one hand, no food'
+          : 'the hero drinks water from his cupped hand, no cup, no glass, no food';
+        v.visual_action_ru = res.eatPaid ? 'пьёт воду из кружки' : 'пьёт воду из горсти';
+        v.visual_negative_en = 'no bread, no food, no glass, no bottle, no table, no feast';
+      } else if (kind === 'bread') {
+        v.visual_action_en = 'the hero eats a piece of dry bread from his hand, no bowl, no cup, no glass';
+        v.visual_action_ru = 'ест хлеб';
+        v.visual_negative_en = 'no stew, no bowl, no cup, no glass, no table';
+      } else if (kind === 'stew') {
+        v.visual_action_en = 'the hero eats stew from a wooden bowl with a spoon, no bread, no cup, no glass';
+        v.visual_action_ru = 'ест похлёбку';
+        v.visual_negative_en = 'no bread, no glass, no bottle, no table, no feast';
+      } else {
+        v.visual_action_en = 'the hero stands with empty hands, no food and no drink';
+        v.visual_action_ru = 'пустые руки';
+        v.visual_negative_en = 'no bread, no food, no cup, no glass, no table';
+      }
     } else if (intent === 'buy' || intent === 'sell' || intent === 'take' || intent === 'offer') {
       v.objects_changed = true;
       v.visual_action_en = 'the hero hands over goods, coins and cloth close up';

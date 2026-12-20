@@ -9,7 +9,11 @@ const HRONIKA_WEB = (() => {
   const host = loc.hostname || '';
   const port = loc.port || '';
   const proto = loc.protocol || '';
-  const localServer = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(host) && port === '8765' && proto === 'http:';
+  // start.cmd берёт первый свободный порт 8765..8775; все они — локальный
+  // сервер, а не хостинг. Иначе на 8766 игра включала веб-режим и молча
+  // отдавала ход движку без подключения Pollinations.
+  const localServer = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(host) && proto === 'http:' &&
+    /^(8765|8766|8767|8768|8769|8770|8771|8772|8773|8774|8775)$/.test(port);
   const active = proto === 'https:' || (proto === 'http:' && !localServer);
 
   const API = 'https://gen.pollinations.ai';
@@ -100,6 +104,10 @@ const HRONIKA_WEB = (() => {
       'web.scene.talk': 'in conversation',
       'web.scene.work': 'at work',
       'web.scene.eat': 'eating',
+      'web.scene.water': 'drinking water',
+      'web.scene.bread': 'eating bread',
+      'web.scene.stew': 'eating stew',
+      'web.scene.none': 'empty-handed',
       'web.scene.rest': 'resting',
       'web.scene.buy': 'buying',
       'web.scene.sell': 'trading',
@@ -246,6 +254,10 @@ const HRONIKA_WEB = (() => {
       'web.scene.talk': 'разговор',
       'web.scene.work': 'работа',
       'web.scene.eat': 'еда',
+      'web.scene.water': 'питьё',
+      'web.scene.bread': 'хлеб',
+      'web.scene.stew': 'похлёбка',
+      'web.scene.none': 'пустые руки',
       'web.scene.rest': 'сон',
       'web.scene.buy': 'покупка',
       'web.scene.sell': 'торг',
@@ -1002,7 +1014,15 @@ const HRONIKA_WEB = (() => {
       if (placeName) bits.push('setting: ' + placeName);
     }
     if (place.not) bits.push('avoid: ' + place.not);
-    bits.push('focus: ' + pick(FOCUS, rnd));
+    if (visual.visual_negative_en) bits.push('avoid: ' + visual.visual_negative_en);
+    // Еда и питьё не должны тонуть в случайных «товарах»: модель принимает
+    // такую подсказку за разрешение дорисовать хлеб, миску и стакан.
+    const focus = visual.eat_kind
+      ? (visual.eat_kind === 'water'
+        ? "the hero's hands and mouth, water only"
+        : "the hero's hands and the food he actually holds")
+      : pick(FOCUS, rnd);
+    bits.push('focus: ' + focus);
     bits.push(pick(SHOTS, rnd));
     bits.push('mood: ' + pick(MOODS, rnd));
     bits.push(pick(DETAILS, rnd));
@@ -1028,12 +1048,13 @@ const HRONIKA_WEB = (() => {
     const place = (memory['место'] || {})['имя'] || packet.place || tr(lang, 'web.msg.unknownPlace');
     const clock = (packet.full || {}).clock || {};
     const part = daypart(clock.hour, lang);
-    const scene = (WEB[lang] && WEB[lang]['web.scene.' + (packet.intent || '')]) || '';
+    const visual = packet.visual || {};
+    const sceneKey = packet.intent === 'eat' && visual.eat_kind ? visual.eat_kind : (packet.intent || '');
+    const scene = (WEB[lang] && WEB[lang]['web.scene.' + sceneKey]) || '';
     const tail = [part, scene].filter(Boolean).join(', ');
     let base = tail ? (place + '. ' + tail) : String(place);
-    const visual = (((packet.visual || {}).visual_action_ru) ||
-      ((packet.visual || {}).visual_action_en) || '');
-    if (visual && tail.indexOf(visual) < 0) base += '. ' + visual.charAt(0).toUpperCase() + visual.slice(1);
+    const visualText = (visual.visual_action_ru || visual.visual_action_en || '');
+    if (visualText && tail.indexOf(visualText) < 0) base += '. ' + visualText.charAt(0).toUpperCase() + visualText.slice(1);
     return base;
   }
 

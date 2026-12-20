@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-i18n="ui.doc.title">Chronika — a record of someone else's life</title>
-<meta name="description" content="Chronika is a historical simulation game with a narrator: the engine runs the world and the AI describes each turn. Pollinations BYOP sign-in; offline mode needs no key." data-i18n-content="ui.doc.desc">
+<meta name="description" content="One-file historical survival RPG: a deterministic engine runs a living town of 600 people with its market, mill and bakery, and Pollinations narrates each turn. RU/EN, offline." data-i18n-content="ui.doc.desc">
+<!-- Catalogue and social preview: the same strings as the description, plus the game screen. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Chronika">
+<meta property="og:title" content="Chronika — a record of someone else's life" data-i18n-content="ui.doc.title">
+<meta property="og:description" content="One-file historical survival RPG: a deterministic engine runs a living town of 600 people with its market, mill and bakery, and Pollinations narrates each turn. RU/EN, offline." data-i18n-content="ui.doc.desc">
+<meta property="og:image" content="screenshot.png">
+<meta property="og:url" content="https://agapovpavel387-code.github.io/chronika/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Chronika — a record of someone else's life" data-i18n-content="ui.doc.title">
+<meta name="twitter:description" content="One-file historical survival RPG: a deterministic engine runs a living town of 600 people with its market, mill and bakery, and Pollinations narrates each turn. RU/EN, offline." data-i18n-content="ui.doc.desc">
+<meta name="twitter:image" content="screenshot.png">
 <script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.68/dist/connect.js"></script>
 <style>/*__CSS__*/</style>
 </head>
@@ -26,6 +37,7 @@
   <div class="clockbox">
     <div class="clock" id="clock">day 1, 08:20</div>
     <div class="weather" id="weather">clear, hot</div>
+    <div class="dayline" aria-hidden="true"><span id="dayfill"></span></div>
   </div>
 
   <div class="modebox">
@@ -46,6 +58,13 @@
 <main class="grid">
   <aside class="col-left" aria-label="Hero status" data-i18n-aria="ui.aria.hero">
     <section class="card">
+      <h2 data-i18n="ui.map.title">The town</h2>
+      <div id="townmap" class="townmap" role="group" data-i18n-aria="ui.map.aria"></div>
+      <div class="map-cap"><span data-i18n="ui.map.here">you are here</span><b id="mapHere"></b></div>
+      <p class="hint" data-i18n="ui.map.hint">Click a point or a street: a step takes twenty-five minutes.</p>
+    </section>
+
+    <section class="card">
       <h2 data-i18n="ui.card.body">Health</h2>
       <div id="needs" class="gauges"></div>
       <p class="hint" id="conditionHint"></p>
@@ -61,9 +80,16 @@
       <h2 data-i18n="ui.card.know">Know</h2>
       <div id="know" class="know"></div>
     </section>
+
+    <section class="card">
+      <h2 data-i18n="ui.pulse.title">Town pulse</h2>
+      <div id="pulse" class="pulse"></div>
+    </section>
   </aside>
 
   <section class="col-center">
+    <div class="scene" id="scene"></div>
+
     <div class="chronicle" id="chronicle" aria-live="polite" aria-label="Chronika of events" data-i18n-aria="ui.aria.chronicle"></div>
 
     <div class="dock">
@@ -74,6 +100,7 @@
         <button class="btn write" id="send" type="submit" data-i18n="ui.btn.write">Write</button>
       </form>
       <div class="chips" id="chips" aria-label="Action suggestions" data-i18n-aria="ui.aria.chips"></div>
+      <div class="streets" id="streets" data-i18n-aria="ui.map.aria"></div>
     </div>
   </section>
 

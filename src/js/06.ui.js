@@ -114,6 +114,24 @@ const UI = (() => {
       'ui.cmd.survival.work': 'go to the wharf and ask for work',
       'ui.cmd.survival.water': 'find water and drink', 'ui.cmd.survival.food': 'go to the tavern and eat',
 
+      /* Живой город: карта, сцена, пульс и улицы у поля ввода.
+         Ключи разметки (ui.map.title/here/hint/aria, ui.pulse.title) живут
+         в 00.i18n.js: их применяет I18N.applyDom к статической разметке. */
+      'ui.map.go': 'go — {place}', 'ui.map.none': 'No way out from here.',
+      'ui.pulse.title': 'Town pulse', 'ui.pulse.people': 'People', 'ui.pulse.bread': 'Bread',
+      'ui.pulse.treasury': 'Treasury', 'ui.pulse.deeds': 'Deeds today',
+      'ui.pulse.mill': 'Mill', 'ui.pulse.bakery': 'Bakery',
+      'ui.pulse.quiet': 'Nothing has happened here yet.',
+      'ui.pulse.last': 'Last: {where}, {time}',
+      'ui.stage.ok': 'working', 'ui.stage.strained': 'strained', 'ui.stage.arrears': 'in arrears',
+      'ui.stage.insolvent': 'insolvent', 'ui.stage.halted': 'halted', 'ui.stage.unknown': 'unknown',
+      'ui.day.sep': 'Day {n}',
+      'ui.scene.danger': 'danger {n}', 'ui.scene.people': 'people around: {n}',
+      'ui.tod.night': 'night', 'ui.tod.morning': 'morning', 'ui.tod.noon': 'midday',
+      'ui.tod.evening': 'evening', 'ui.tod.late': 'late evening',
+      'ui.empty.start': 'Start with one step',
+      'ui.empty.look': 'look around', 'ui.empty.work': 'ask for work',
+
       'ui.send.write': 'Write', 'ui.send.busy': 'The world answers',
       'ui.pending.waiting': 'the narrator is taking this turn',
       'ui.pending.sayMyself': 'speak for myself',
@@ -314,6 +332,24 @@ const UI = (() => {
       'ui.cmd.trade.bakery': 'открыть пекарню', 'ui.cmd.trade.workshop': 'открыть мастерскую сетей',
       'ui.cmd.survival.work': 'идти на пристань и просить работу',
       'ui.cmd.survival.water': 'найти воду и напиться', 'ui.cmd.survival.food': 'идти в таверну и поесть',
+
+      /* Живой город: карта, сцена, пульс и улицы у поля ввода.
+         Ключи разметки (ui.map.title/here/hint/aria, ui.pulse.title) живут
+         в 00.i18n.js: их применяет I18N.applyDom к статической разметке. */
+      'ui.map.go': 'идти — {place}', 'ui.map.none': 'Отсюда нет выхода.',
+      'ui.pulse.title': 'Пульс города', 'ui.pulse.people': 'Жителей', 'ui.pulse.bread': 'Хлеб',
+      'ui.pulse.treasury': 'Казна', 'ui.pulse.deeds': 'Дел за день',
+      'ui.pulse.mill': 'Мельница', 'ui.pulse.bakery': 'Пекарня',
+      'ui.pulse.quiet': 'Здесь пока ничего не случилось.',
+      'ui.pulse.last': 'Последнее: {where}, {time}',
+      'ui.stage.ok': 'работает', 'ui.stage.strained': 'в напряжении', 'ui.stage.arrears': 'с долгами',
+      'ui.stage.insolvent': 'неплатёжеспособна', 'ui.stage.halted': 'стоит', 'ui.stage.unknown': 'неизвестно',
+      'ui.day.sep': 'День {n}',
+      'ui.scene.danger': 'опасность {n}', 'ui.scene.people': 'рядом людей: {n}',
+      'ui.tod.night': 'ночь', 'ui.tod.morning': 'утро', 'ui.tod.noon': 'полдень',
+      'ui.tod.evening': 'вечер', 'ui.tod.late': 'поздний вечер',
+      'ui.empty.start': 'Начните с одного шага',
+      'ui.empty.look': 'осмотреться', 'ui.empty.work': 'просить работу',
 
       'ui.send.write': 'Записать', 'ui.send.busy': 'Мир отвечает',
       'ui.pending.waiting': 'ход у рассказчика',
@@ -790,14 +826,46 @@ const UI = (() => {
     try { last.scrollIntoView({ block: 'end' }); } catch (e) { box.scrollTop = box.scrollHeight; }
   }
 
+  function daySepHTML(day) {
+    return '<div class="day-sep"><span>' + esc(T('ui.day.sep', { n: day })) + '</span></div>';
+  }
+
+  // Пустой мир не должен быть тупиком: три первых шага прямо в записи.
+  function starterActions() {
+    const st = S();
+    const p = DATA.places[st.place] || {};
+    const links = (Array.isArray(p.links) ? p.links : []).filter(id => DATA.places[id]);
+    const list = [{ text: T('ui.empty.look') }];
+    if (links.length) list.push({ text: T('ui.map.go', { place: placeShort(links[0]) }) });
+    list.push({ text: T('ui.empty.work') });
+    return list;
+  }
+
   function renderChronicle() {
     const box = $('chronicle');
     const log = S().log;
     if (!log.length) {
-      box.innerHTML = '<div class="empty-state"><strong>' + T('ui.chronicle.emptyStrong') + '</strong>' + T('ui.chronicle.empty') + '</div>';
+      const starters = starterActions();
+      box.innerHTML = '<div class="empty-state"><strong>' + T('ui.chronicle.emptyStrong') + '</strong>' +
+        T('ui.chronicle.empty') +
+        '<div class="starters"><div class="starters-lab">' + esc(T('ui.empty.start')) + '</div>' +
+        starters.map(s => '<button class="chip" type="button" data-cmd="' + esc(s.text) + '">' + esc(s.text) + '</button>').join('') +
+        '</div></div>';
+      box.querySelectorAll('[data-cmd]').forEach(b => {
+        b.addEventListener('click', () => submit(b.getAttribute('data-cmd')));
+      });
       return;
     }
-    box.innerHTML = log.map(entryHTML).join('');
+    let lastDay = null;
+    const parts = [];
+    log.forEach(e => {
+      if (e && e.day != null && e.day !== lastDay) {
+        lastDay = e.day;
+        parts.push(daySepHTML(e.day));
+      }
+      parts.push(entryHTML(e));
+    });
+    box.innerHTML = parts.join('');
     bindFrames();
   }
 
@@ -863,6 +931,13 @@ const UI = (() => {
     const word = w === 'storm' ? T('ui.weather.storm') : w === 'cloud' ? T('ui.weather.cloud') : T('ui.weather.clear');
     $('weather').textContent = word + ', ' + Math.round(S().world.temp) + '°';
     $('modeChip').textContent = ENG.modeLabel();
+    // Полоска суток в шапке: видно, сколько дня уже прожито.
+    const fill = $('dayfill');
+    if (fill) {
+      const c = S().clock;
+      const done = ((Number(c.hour) || 0) * 60 + (Number(c.minute) || 0)) / 1440;
+      fill.style.width = (Math.max(0, Math.min(1, done)) * 100).toFixed(2) + '%';
+    }
   }
 
   function renderNeeds() {
@@ -903,6 +978,177 @@ const UI = (() => {
       block(T('ui.know.words'), k.words, T('ui.know.noWords')) +
       block(T('ui.know.people'), met.map(p => p.name + ' — ' + p.role), T('ui.know.noPeople')) +
       block(T('ui.know.rumors'), k.rumors.slice(0, 3), T('ui.know.noRumors'));
+  }
+
+  /* ---------------- Живой город: сцена, карта, пульс, улицы ----------------
+     Всё читается из уже посчитанного состояния: движок не меняется, карта
+     строится из связей мест пака, поэтому работает и для миров сценария. */
+  const MAP_POS = {
+    country: [88, 10], gates: [74, 22], church: [58, 18], begijnhof: [82, 40],
+    belfry: [44, 24], clothhall: [24, 32], market: [46, 48], tavern: [66, 50],
+    wharf: [16, 64], weavers: [32, 76], fullers: [54, 86], dyeworks: [72, 66]
+  };
+
+  function placeShort(id) {
+    const p = (typeof DATA !== 'undefined' && DATA.places) ? DATA.places[id] : null;
+    return (p && (p.short || p.name)) || String(id || '');
+  }
+
+  function placeName(id) {
+    const p = (typeof DATA !== 'undefined' && DATA.places) ? DATA.places[id] : null;
+    return (p && (p.name || p.short)) || String(id || '');
+  }
+
+  function mapFallback(i, n) {
+    const a = (Math.PI * 2 * i) / Math.max(1, n) - Math.PI / 2;
+    return [50 + Math.cos(a) * 34, 50 + Math.sin(a) * 34];
+  }
+
+  function todWord() {
+    const h = Number(S().clock.hour) || 0;
+    if (h < 5) return T('ui.tod.night');
+    if (h < 10) return T('ui.tod.morning');
+    if (h < 15) return T('ui.tod.noon');
+    if (h < 19) return T('ui.tod.evening');
+    if (h < 23) return T('ui.tod.late');
+    return T('ui.tod.night');
+  }
+
+  function clockOfT(value) {
+    const tt = Math.max(0, Math.floor(Number(value) || 0));
+    return { day: Math.floor(tt / 1440) + 1, hour: Math.floor((tt % 1440) / 60), minute: tt % 1440 % 60 };
+  }
+
+  function stageWord(stage) {
+    const known = ['ok', 'strained', 'arrears', 'insolvent', 'halted'];
+    return T('ui.stage.' + (known.indexOf(stage) >= 0 ? stage : 'unknown'));
+  }
+
+  function renderScene() {
+    const box = $('scene');
+    if (!box) return;
+    const st = S();
+    const p = DATA.places[st.place] || {};
+    const danger = Math.max(0, Math.min(5, Number(p.danger) || 0));
+    let dots = '';
+    for (let i = 0; i < 5; i++) dots += '<i' + (i < danger ? ' class="on"' : '') + '></i>';
+    const near = (typeof ENG !== 'undefined' && ENG.npcsHere) ? ENG.npcsHere().length : 0;
+    box.innerHTML = '<div class="scene-name">' + esc(placeName(st.place)) + '</div>' +
+      '<div class="scene-meta">' +
+      '<span class="tod">' + esc(todWord()) + '</span>' +
+      '<span class="dots" title="' + esc(T('ui.scene.danger', { n: danger })) + '">' + dots + '</span>' +
+      '<span>' + esc(T('ui.scene.people', { n: near })) + '</span>' +
+      '</div>';
+  }
+
+  function renderMap() {
+    const box = $('townmap');
+    if (!box) return;
+    const places = DATA.places || {};
+    const ids = Object.keys(places);
+    const st = S();
+    if (ids.length < 2) { box.innerHTML = ''; return; }
+    const pos = {};
+    ids.forEach((id, i) => { pos[id] = MAP_POS[id] || mapFallback(i, ids.length); });
+    const here = st.place;
+    const links = (places[here] && Array.isArray(places[here].links)) ? places[here].links : [];
+    const near = {};
+    links.forEach(id => { if (places[id]) near[id] = true; });
+    const seen = {};
+    let roads = '';
+    ids.forEach(id => {
+      const ls = places[id] && places[id].links;
+      (Array.isArray(ls) ? ls : []).forEach(to => {
+        if (!places[to] || !pos[to] || !pos[id]) return;
+        const key = id < to ? id + '|' + to : to + '|' + id;
+        if (seen[key]) return;
+        seen[key] = true;
+        const hot = (id === here && near[to]) || (to === here && near[id]);
+        roads += '<line class="road' + (hot ? ' hot' : '') + '" x1="' + pos[id][0] + '" y1="' + pos[id][1] +
+          '" x2="' + pos[to][0] + '" y2="' + pos[to][1] + '"/>';
+      });
+    });
+    let nodes = '';
+    ids.forEach(id => {
+      const cls = id === here ? ' here' : (near[id] ? ' near' : ' far');
+      nodes += '<g class="node' + cls + '" data-place="' + esc(id) + '" tabindex="' + (id === here ? '-1' : '0') +
+        '" role="button" aria-label="' + esc(placeShort(id)) + '">' +
+        '<rect x="' + (pos[id][0] - 2.4).toFixed(2) + '" y="' + (pos[id][1] - 2.4).toFixed(2) +
+        '" width="4.8" height="4.8"/>' +
+        (id === here ? '<circle class="halo" cx="' + pos[id][0] + '" cy="' + pos[id][1] + '" r="6.4"/>' : '') +
+        '</g>';
+    });
+    box.innerHTML = '<svg viewBox="0 0 100 100" focusable="false">' +
+      roads + nodes + '</svg>';
+    box.querySelectorAll('.node[data-place]').forEach(node => {
+      const id = node.getAttribute('data-place');
+      const go = () => { if (id === S().place) return; submit(T('ui.map.go', { place: placeShort(id) })); };
+      node.addEventListener('click', go);
+      node.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); go(); }
+      });
+    });
+    const cap = $('mapHere');
+    if (cap) cap.textContent = placeShort(here);
+  }
+
+  function renderStreets() {
+    const box = $('streets');
+    if (!box) return;
+    const st = S();
+    const p = DATA.places[st.place] || {};
+    const links = (Array.isArray(p.links) ? p.links : []).filter(id => DATA.places[id]);
+    if (!links.length) {
+      box.innerHTML = '<span class="street none">' + esc(T('ui.map.none')) + '</span>';
+      return;
+    }
+    box.innerHTML = links.slice(0, 6).map(id =>
+      '<button class="street" type="button" data-cmd="' + esc(T('ui.map.go', { place: placeShort(id) })) + '">' +
+      esc(placeShort(id)) + '</button>').join('');
+    box.querySelectorAll('[data-cmd]').forEach(b => {
+      b.addEventListener('click', () => submit(b.getAttribute('data-cmd')));
+    });
+  }
+
+  function renderPulse() {
+    const box = $('pulse');
+    if (!box) return;
+    const st = S();
+    const list = (st.agents && st.agents.list) ? st.agents.list : null;
+    let people = '—';
+    if (list) {
+      let alive = 0;
+      Object.keys(list).forEach(id => { if (list[id] && list[id].alive) alive++; });
+      people = alive;
+    }
+    const econ = (st.econ2 && st.econ2.firms) ? st.econ2 : null;
+    const price = econ ? econ.price.bread
+      : ((st.world && st.world.prices) ? st.world.prices.bread : null);
+    const rows = [];
+    rows.push([T('ui.pulse.people'), people]);
+    if (price != null) rows.push([T('ui.pulse.bread'), Number(price).toFixed(1)]);
+    if (econ) {
+      rows.push([T('ui.pulse.treasury'), Math.round(econ.town.money)]);
+      rows.push([T('ui.pulse.mill'), stageWord(econ.firms.mill.stage)]);
+      rows.push([T('ui.pulse.bakery'), stageWord(econ.firms.bakery.stage)]);
+    }
+    const journal = (st.agents && Array.isArray(st.agents.journal)) ? st.agents.journal : [];
+    const dayStart = (Math.max(1, Number(st.clock.day) || 1) - 1) * 1440;
+    let today = 0;
+    journal.forEach(r => { if (r && Number(r.t) >= dayStart) today++; });
+    rows.push([T('ui.pulse.deeds'), today]);
+    let html = '<div class="kv">' + rows.map(row =>
+      '<span>' + esc(row[0]) + '</span><b>' + esc(String(row[1])) + '</b>').join('') + '</div>';
+    const last = journal.length ? journal[journal.length - 1] : null;
+    if (last && Number.isFinite(Number(last.t))) {
+      const c = clockOfT(last.t);
+      const where = last.place ? placeShort(last.place) : '';
+      const time = String(c.hour).padStart(2, '0') + ':' + String(c.minute).padStart(2, '0');
+      html += '<p class="note">' + esc(T('ui.pulse.last', { where: where || '—', time: time })) + '</p>';
+    } else {
+      html += '<p class="note">' + esc(T('ui.pulse.quiet')) + '</p>';
+    }
+    box.innerHTML = html;
   }
 
   function renderPanel() {
@@ -982,10 +1228,14 @@ const UI = (() => {
         '</div>';
     } else if (mode === 'trade') {
       const p = st.world.prices;
+      let breadPrice = p.bread;
+      if (typeof ECON2 !== 'undefined' && ECON2) {
+        try { breadPrice = ECON2.ensure(st).price.bread; } catch (e) { breadPrice = p.bread; }
+      }
       html += '<div class="panel-head"><h2>' + T('ui.trade.title') + '</h2><span class="small">' + T('ui.trade.market') + '</span></div>';
       html += '<div class="kv"><span>' + T('ui.trade.purse') + '</span><b>' + Math.round(st.hero.money.deniers) + '</b><span>' + T('ui.trade.day') + '</span><b>' + st.clock.day + '</b></div>';
       html += '<table class="ledger"><thead><tr><th>' + T('ui.trade.good') + '</th><th class="n">' + T('ui.trade.price') + '</th></tr></thead><tbody>' +
-        '<tr><td>' + T('ui.trade.bread') + '</td><td class="n">' + p.bread.toFixed(1) + '</td></tr>' +
+        '<tr><td>' + T('ui.trade.bread') + '</td><td class="n">' + Number(breadPrice).toFixed(1) + '</td></tr>' +
         '<tr><td>' + T('ui.trade.stew') + '</td><td class="n">' + (p.stew || 2) + '</td></tr>' +
         '<tr><td>' + T('ui.trade.wine') + '</td><td class="n">' + (p.wine_cup || 2) + '</td></tr>' +
         '<tr><td>' + T('ui.trade.lodging') + '</td><td class="n">' + (p.lodging || 3) + '</td></tr>' +
@@ -1044,7 +1294,8 @@ const UI = (() => {
   }
 
   function renderAll() {
-    renderClock(); renderNeeds(); renderInv(); renderKnow(); renderPanel(); renderChips();
+    renderClock(); renderScene(); renderNeeds(); renderInv(); renderMap();
+    renderKnow(); renderPulse(); renderPanel(); renderChips(); renderStreets();
   }
 
   /* ---------------- Ход ---------------- */
@@ -1090,6 +1341,11 @@ const UI = (() => {
     });
 
     const turnId = 'd' + S().clock.day + '-' + Date.now().toString(36);
+    // Не оставляем игрока в тишине: без входа Pollinations отвечает движок.
+    if (webMode() && !HRONIKA_WEB.isConnected() && !bridgeWarned) {
+      toast(T('ui.auth.disconnected'), 'warn');
+      bridgeWarned = true;
+    }
     let reply = null;
     if (liveNarrator() && !cancelled) {
       reply = await askNarrator(res, text, pend, turnId, draw, delta, {
